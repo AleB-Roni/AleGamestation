@@ -751,9 +751,11 @@
         return [
           group('Verbindung', st.version ? `RomM ${st.version}${st.user ? ' · ' + st.user : ''} · ${st.platforms} Plattformen · ${st.roms} Spiele` : 'Eigener ROM-Server im Heimnetz'),
           { ...toggle('RomM verwenden', R, 'enabled', 'Spiele vom Server auf den Konsolen-Seiten, Empfehlungen und Herunterladen'), rescan: false },
+          button('🔍 RomM im Heimnetz suchen', () => App.rommSearch()),
+          button('📱 Per QR-Code anmelden (ohne Passwort)', async () => { await App.save({ immediate: true }); App.rommConnect(R().url); }),
           text('Server-Adresse', R, 'url', 'z.B. http://192.168.1.20:8080 – so, wie du RomM im Browser öffnest'),
           text('Adresse für unterwegs (optional)', R, 'remoteUrl', 'z.B. über Tailscale: http://romm-server:8080 – wird automatisch genommen, wenn die Heimadresse nicht erreichbar ist'),
-          text('Client-Token (empfohlen)', R, 'token', 'In RomM: Profil → Client-Tokens → neues Token mit „roms.read“ und „platforms.read“ (beginnt mit rmm_)', { secret: true }),
+          text('Client-Token', R, 'token', 'Wird beim Anmelden per QR-Code automatisch eingetragen. Von Hand: RomM → Profil → Client-Tokens (rmm_…)', { secret: true }),
           text('Benutzername', R, 'user', 'Nur nötig ohne Client-Token'),
           text('Passwort', R, 'password', 'Nur nötig ohne Client-Token', { secret: true }),
           button('Verbindung testen', async () => {

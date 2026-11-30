@@ -1065,3 +1065,46 @@ test('Universal-Installer: Versionen von GitHub, USB-Abbild laden (mit Fortsetze
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('RomM: im Heimnetz finden und per QR-Code koppeln (ohne Benutzer/Passwort)', async () => {
+  const { discover, lanPrefixes, pairStart, pairWait, qrDataUrl } = require('../src/main/romm-discovery');
+  const { RomM } = require('../src/main/romm');
+  const fake = await require('./fake-romm').start();
+  try {
+    const port = Number(new URL(fake.url).port);
+    // Netz: nur private Adressen, keine Docker-/Tailscale-Netze
+    assert.deepStrictEqual(lanPrefixes({
+      eth0: [{ family: 'IPv4', address: '192.168.1.42', internal: false }],
+      docker0: [{ family: 'IPv4', address: '172.17.0.1', internal: false }],
+      tailscale0: [{ family: 'IPv4', address: '100.101.1.2', internal: false }],
+      lo: [{ family: 'IPv4', address: '127.0.0.1', internal: true }]
+    }), [{ prefix: '192.168.1', self: '192.168.1.42' }]);
+    // Suche: findet den Server, ignoriert Geräte ohne RomM
+    const found = await discover({ hosts: ['127.0.0.1', '127.0.0.2'], ports: [1, port], timeout: 800 });
+    assert.deepStrictEqual(found, [{ url: `http://127.0.0.1:${port}`, version: '5.4.0', host: '127.0.0.1' }]);
+    // Kopplung starten: QR-Code + Code, richtige Angaben an RomM
+    const p = await pairStart(globalThis.fetch, found[0].url + '/', { deviceId: 'uuid-1', name: 'Wohnzimmer (AleGamestation)', platform: 'Windows', version: '1.0.0' });
+    assert.strictEqual(p.userCode, 'ABCD2345');
+    assert.strictEqual(p.link, `${found[0].url}/pair/device?user_code=ABCD2345`);
+    assert.match(p.qr, /^data:image\/svg\+xml;base64,/);
+    assert.match(Buffer.from(p.qr.split(',')[1], 'base64').toString(), /<svg/);
+    assert.strictEqual(fake.pairing.init.client, 'alegamestation');
+    assert.ok(fake.pairing.init.requested_scopes.includes('roms.read') && fake.pairing.init.requested_scopes.includes('platforms.read'));
+    // Warten, bis bestätigt: erst „pending“, dann Token
+    let polls = 0;
+    const sleep = async () => { polls++; if (polls === 3) fake.pairing.state = 'approved'; };
+    const r = await pairWait(globalThis.fetch, p.base, p.deviceCode, { interval: 1, sleep });
+    assert.strictEqual(r.token, 'rmm_paired_token');
+    assert.ok(polls >= 3);
+    // Mit dem Token funktioniert RomM ganz normal
+    const romm = new RomM({ getConfig: () => ({ romm: { enabled: true, url: p.base, token: r.token } }), fetch: globalThis.fetch, cacheDir: os.tmpdir() });
+    const t = await romm.test();
+    assert.strictEqual(t.version, '5.4.0');
+    // Abgelehnt / abgelaufen → verständliche Meldung
+    await pairStart(globalThis.fetch, p.base, { deviceId: 'uuid-1', name: 'x', platform: 'Windows', version: '1' });
+    fake.pairing.state = 'denied';
+    await assert.rejects(pairWait(globalThis.fetch, p.base, p.deviceCode, { sleep: async () => {} }), /abgelehnt/);
+    await assert.rejects(pairWait(globalThis.fetch, p.base, 'falsch', { sleep: async () => {} }), /abgelaufen/);
+    assert.match(qrDataUrl('x'), /^data:image\/svg/);
+  } finally { fake.close(); }
+});

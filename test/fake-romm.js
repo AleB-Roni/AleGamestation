@@ -38,13 +38,34 @@ function start({ token = 'rmm_test', port = 0 } = {}) {
     rom(33, sw, 'Mario Kart 8 Deluxe [0100152000022800][v2228224] (3.0.1).nsp', { name: 'Mario Kart 8 Deluxe' })
   ];
   const calls = [];
+  // Kopplung per QR-Code (RomM 5.4 „Device Authorization“)
+  const pairing = { state: 'none', deviceCode: 'dev-secret-123', userCode: 'ABCD2345', token: 'rmm_paired_token', init: null };
+
   const srv = http.createServer((req, res) => {
     const u = new URL(req.url, 'http://x');
     calls.push(req.method + ' ' + u.pathname + u.search);
     const json = (o, code = 200) => { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(o)); };
     if (u.pathname === '/api/heartbeat') return json({ SYSTEM: { VERSION: '5.4.0' } });
+    if (u.pathname === '/api/auth/device/init' && req.method === 'POST') {
+      let body = ''; req.on('data', (d) => { body += d; });
+      return req.on('end', () => {
+        pairing.init = JSON.parse(body || '{}'); pairing.state = 'pending';
+        json({ device_code: pairing.deviceCode, user_code: pairing.userCode, verification_path: '/pair/device', verification_path_complete: '/pair/device?user_code=' + pairing.userCode, expires_in: 600, interval: 1 }, 201);
+      });
+    }
+    if (u.pathname === '/api/auth/device/token' && req.method === 'POST') {
+      let body = ''; req.on('data', (d) => { body += d; });
+      return req.on('end', () => {
+        const b = JSON.parse(body || '{}');
+        if (b.device_code !== pairing.deviceCode) return json({ detail: 'expired_token' }, 400);
+        if (pairing.state === 'pending') return json({ detail: 'authorization_pending' }, 400);
+        if (pairing.state === 'denied') return json({ detail: 'access_denied' }, 400);
+        if (pairing.state === 'approved') { pairing.state = 'used'; return json({ access_token: pairing.token, device_id: 'd1', scopes: pairing.init.requested_scopes, expires_at: null }); }
+        return json({ detail: 'expired_token' }, 400);
+      });
+    }
     const auth = req.headers.authorization || '';
-    const ok = auth === `Bearer ${token}` || auth === 'Basic ' + Buffer.from('ale:geheim').toString('base64');
+    const ok = auth === `Bearer ${token}` || auth === `Bearer ${pairing.token}` || auth === 'Basic ' + Buffer.from('ale:geheim').toString('base64');
     if (!ok) return json({ detail: 'Unauthorized' }, 401);
     if (u.pathname === '/api/users/me') return json({ username: 'ale' });
     if (u.pathname === '/api/platforms') return json([snes, psx, sw]);
@@ -84,7 +105,7 @@ function start({ token = 'rmm_test', port = 0 } = {}) {
     if (u.pathname.startsWith('/assets/romm/resources/')) { res.writeHead(200, { 'Content-Type': 'image/png' }); return res.end(PNG); }
     return json({}, 404);
   });
-  return new Promise((resolve) => srv.listen(port, '127.0.0.1', () => resolve({ url: `http://127.0.0.1:${srv.address().port}`, close: () => srv.close(), calls, roms })));
+  return new Promise((resolve) => srv.listen(port, '127.0.0.1', () => resolve({ url: `http://127.0.0.1:${srv.address().port}`, close: () => srv.close(), calls, roms, pairing })));
 }
 
 module.exports = { start };

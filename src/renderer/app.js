@@ -1134,6 +1134,63 @@
     if (App.emuOpen) loadRommList(App.emuOpen);
   };
 
+  // ---------- RomM ohne Tipparbeit: im Heimnetz suchen, per QR-Code koppeln ----------
+  /** Ist dieses Fenster gerade offen (oberstes Menü)? – ausgeblendete Menüs bleiben im DOM stehen */
+  const modalShows = (id) => App.modalStack.length > 0 && !!document.querySelector(`#overlay:not(.hidden) #${id}`);
+  /** Per QR-Code anmelden: RomM zeigt auf dem Handy/PC „Gerät koppeln“, nach dem Bestätigen ist die App verbunden */
+  App.rommConnect = async function (url) {
+    if (!url) { App.rommSearch(); return; }
+    let p;
+    try { p = await api.rommPairStart(url); } catch (e) { App.toast(rommErr(e), 'error', 9000); return; }
+    let finished = false;
+    const off = api.onRommPaired((r) => {
+      finished = true;
+      if (typeof off === 'function') off();
+      if (modalShows('rommPairBox')) App.closeMenu();
+      if (r.ok) {
+        Sounds.play('open');
+        App.toast(`✔ Mit RomM verbunden (${r.url}) – deine Server-Spiele erscheinen auf den Konsolen-Seiten`, 'ok', 8000);
+        App.rommRefresh && App.rommRefresh();
+      } else App.toast(r.error || 'Kopplung fehlgeschlagen', 'error', 9000);
+    });
+    App.menu({
+      title: 'Mit RomM verbinden',
+      text: `<div id="rommPairBox" style="text-align:center">
+        <img src="${esc(p.qr)}" alt="QR-Code" style="width:230px;height:230px;background:#fff;padding:8px;border-radius:12px">
+        <div style="margin-top:10px">QR-Code mit dem Handy scannen (dort bei RomM angemeldet sein) und <b>Bestätigen</b> tippen.</div>
+        <div style="margin-top:8px">Oder in RomM öffnen: <b style="user-select:all">${esc(p.link)}</b></div>
+        <div style="margin-top:8px;font-size:1.6em;letter-spacing:.12em"><b>${esc(p.userCode)}</b></div>
+        <small>Kein Benutzername und Passwort nötig · Code gilt ${Math.round(p.expiresIn / 60)} Minuten</small></div>`,
+      items: [{ label: 'Abbrechen', icon: 'x', action: () => App.closeMenu() }],
+      onClose: () => { if (!finished) { api.rommPairCancel(); if (typeof off === 'function') off(); } }
+    });
+  };
+  /** Heimnetz nach RomM durchsuchen und Treffer zur Auswahl anbieten */
+  App.rommSearch = async function () {
+    App.menu({ title: 'RomM im Heimnetz suchen', text: '<div id="rommSearchBox">Suche RomM-Server in deinem Netzwerk … (bis zu ca. 20 Sekunden)</div>', items: [{ label: 'Abbrechen', icon: 'x', action: () => App.closeMenu() }] });
+    let found = [];
+    try { found = await api.rommDiscover(); } catch (e) { found = []; }
+    if (!modalShows('rommSearchBox')) return; // abgebrochen
+    App.closeMenu();
+    App.rommOffer(found, true);
+  };
+  /** Gefundene Server anbieten (auch automatisch nach dem ersten Start) */
+  App.rommOffer = function (found, manual = false) {
+    if (!found.length) {
+      App.menu({ title: 'Kein RomM gefunden', text: 'In deinem Netzwerk wurde kein RomM-Server gefunden. Läuft er, und ist dieser Rechner im selben Netz? Die Adresse kannst du in den Einstellungen auch selbst eintragen.', items: [{ label: 'OK', icon: 'check', action: () => App.closeMenu() }] });
+      return;
+    }
+    App.menu({
+      title: found.length === 1 ? 'RomM-Server gefunden' : `${found.length} RomM-Server gefunden`,
+      text: `${found.length === 1 ? `In deinem Netzwerk läuft RomM ${esc(found[0].version)} unter <b>${esc(found[0].url)}</b>.` : 'Welchen möchtest du verwenden?'}<br>Verbinden geht per QR-Code mit dem Handy – ohne Benutzername und Passwort.`,
+      items: [
+        ...found.map((f, i) => ({ label: found.length === 1 ? 'Jetzt verbinden' : f.url, icon: 'plug', hint: `RomM ${f.version}`, focus: i === 0, action: () => { App.closeMenu(); App.rommConnect(f.url); } })),
+        { label: 'Später', icon: 'later', action: () => App.closeMenu() },
+        ...(manual ? [] : [{ label: 'Nicht mehr fragen', icon: 'x', action: () => { App.closeMenu(); api.rommDiscoverDismiss(); } }])
+      ]
+    });
+  };
+
   function rommCardHtml(r) {
     const sys = systemOf(r.system);
     const ph = `<div class='ph-sys'>${esc(sys.short)}</div><div class='ph-name'>${esc(r.name)}</div>`;
@@ -1626,6 +1683,12 @@
     try { App.os = (api.osInfo && (await api.osInfo())) || { os: false }; } catch { App.os = { os: false }; }
     if (api.onOsAskDesktop) api.onOsAskDesktop(() => App.osDesktop());
     // System-Update gefunden → fragen, ob gleich aktualisiert werden soll (danach Frage nach Neustart)
+    // Frisch eingerichtet und RomM im Heimnetz gefunden → anbieten
+    if (api.onRommFound) api.onRommFound((found) => {
+      if (App.running || App.modalStack.length || (App.cfg.romm && App.cfg.romm.url)) return;
+      Sounds.play('open');
+      App.rommOffer(found);
+    });
     if (api.onOsUpdateAvailable) api.onOsUpdateAvailable(async () => {
       if (App.running || App.osUpdating) return;
       Sounds.play('open');

@@ -293,7 +293,10 @@ const DEFAULT_CONFIG = {
     password: '',
     recommend: true,  // Reihe „Empfohlen von RomM“ auf der Startseite
     serverRow: true,  // auf der Konsolen-Seite: Spiele auf dem Server
-    platformMap: {}   // Konsole -> [RomM-Plattform-IDs] | 'none' (leer = automatisch)
+    platformMap: {},  // Konsole -> [RomM-Plattform-IDs] | 'none' (leer = automatisch)
+    autoDiscover: true,      // frisch eingerichtet: RomM im Heimnetz suchen und Bescheid geben
+    discoverDismissed: false, // „Nicht mehr fragen“ bzw. schon gekoppelt
+    deviceId: ''             // eigene Geräte-Kennung für die Kopplung per QR-Code (wird automatisch vergeben)
   },
 
   // Wird von der App verwaltet

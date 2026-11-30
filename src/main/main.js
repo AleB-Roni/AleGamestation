@@ -1315,6 +1315,49 @@ const sysById = (id) => cfg().systems.find((x) => x.id === id && x.enabled !== f
 ipcMain.handle('romm:test', async () => { romm.clearCache(); return romm.test(); });
 ipcMain.handle('romm:ping', () => romm.ping());
 ipcMain.handle('romm:platforms', () => romm.platforms(true));
+// RomM im Heimnetz suchen und per QR-Code koppeln (ohne Benutzer/Passwort)
+const rommDisc = require('./romm-discovery');
+let rommPair = null; // { abort }
+const rommFetch = (u, o) => globalThis.fetch(u, o); // Node-fetch: kurze Zeitlimits, keine Proxy-Umwege im Heimnetz
+ipcMain.handle('romm:discover', () => rommDisc.discover({ fetch: rommFetch, onProgress: (p) => send('romm:discoverProgress', p) }));
+function rommDeviceId() {
+  const c = cfg();
+  if (!c.romm) c.romm = {};
+  if (!c.romm.deviceId) { c.romm.deviceId = require('crypto').randomUUID(); store.save(c); }
+  return c.romm.deviceId;
+}
+ipcMain.handle('romm:pairStart', async (_e, url) => {
+  if (rommPair) rommPair.abort.abort();
+  const p = await rommDisc.pairStart(rommFetch, url, {
+    deviceId: rommDeviceId(), name: `${require('os').hostname()} (AleGamestation)`, platform: linuxOs.isOS() ? 'AleGamestation OS' : process.platform === 'win32' ? 'Windows' : 'Linux', version: app.getVersion()
+  });
+  const abort = new AbortController();
+  rommPair = { abort };
+  // Im Hintergrund warten, bis in RomM bestätigt wurde
+  rommDisc.pairWait(rommFetch, p.base, p.deviceCode, { interval: p.interval, expiresIn: p.expiresIn, signal: abort.signal }).then((r) => {
+    const c = cfg();
+    c.romm = { ...(c.romm || {}), enabled: true, url: p.base, token: r.token, user: '', password: '', discoverDismissed: true };
+    store.save(c);
+    romm.clearCache();
+    send('config:changed', store.get());
+    send('romm:paired', { ok: true, url: p.base });
+    debug.info('romm', `Gekoppelt mit ${p.base} (Rechte: ${(r.scopes || []).join(', ')})`);
+  }).catch((err) => { if (!abort.signal.aborted) send('romm:paired', { ok: false, error: err.message }); })
+    .finally(() => { if (rommPair && rommPair.abort === abort) rommPair = null; });
+  return { userCode: p.userCode, link: p.link, qr: p.qr, expiresIn: p.expiresIn, url: p.base };
+});
+ipcMain.handle('romm:pairCancel', () => { if (rommPair) { rommPair.abort.abort(); rommPair = null; } return true; });
+ipcMain.handle('romm:discoverDismiss', () => { const c = cfg(); c.romm = { ...(c.romm || {}), discoverDismissed: true }; store.save(c); send('config:changed', store.get()); return true; });
+/** Frisch eingerichtet (noch kein RomM eingetragen)? Dann einmal im Heimnetz suchen und Bescheid geben */
+async function autoDiscoverRomm() {
+  const c = cfg().romm || {};
+  if (c.url || c.discoverDismissed || c.autoDiscover === false) return;
+  if (launcher.current) return;
+  try {
+    const found = await rommDisc.discover({ fetch: rommFetch });
+    if (found.length && !(cfg().romm || {}).url) { debug.info('romm', `Im Heimnetz gefunden: ${found.map((f) => f.url).join(', ')}`); send('romm:found', found); }
+  } catch (err) { debug.warn('romm', `Suche im Heimnetz: ${err.message}`); }
+}
 ipcMain.handle('romm:list', async (_e, systemId) => {
   const sys = sysById(systemId);
   if (!sys || !romm.enabled()) return { platforms: [], roms: [] };
@@ -1782,6 +1825,7 @@ app.whenReady().then(async () => {
   setTimeout(autoScrape, 8000);
   setTimeout(autoUpdateEmulators, 90 * 1000);
   setTimeout(autoCheckSystemUpdate, 2 * 60 * 1000);
+  setTimeout(autoDiscoverRomm, 25 * 1000);
   setInterval(autoCheckSystemUpdate, 6 * 3600 * 1000);
   setInterval(autoUpdateEmulators, 24 * 3600 * 1000);
   // Erst über Chromium (System-Proxy), bei Fehlern über Node erneut versuchen
