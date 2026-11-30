@@ -1,0 +1,26 @@
+#!/usr/bin/bash
+# Nachgebautes bluetoothctl für Tests – Zustand in $FAKE_BT_DIR
+D="${FAKE_BT_DIR:?}"
+args=("$@"); [ "${args[0]}" = "--timeout" ] && args=("${args[@]:2}")
+st() { cat "$D/$1" 2>/dev/null; }
+case "${args[0]}" in
+  list) echo "Controller 00:1A:7D:DA:71:13 bazzite [default]" ;;
+  power) echo "Changing power on succeeded" ;;
+  scan) touch "$D/scanned"; sleep 1 ;;
+  devices)
+    echo "Device 11:22:33:44:55:66 Mein Handy"
+    [ -f "$D/scanned" ] && echo "Device AA:BB:CC:DD:EE:01 DualSense Wireless Controller" && echo "Device 5C:11:22:33:44:55 5C-11-22-33-44-55"
+    [ -f "$D/xbox" ] && echo "Device 98:7A:14:00:00:01 Xbox Wireless Controller"
+    ;;
+  info)
+    case "${args[1]}" in
+      AA:BB:CC:DD:EE:01) echo "Device AA:BB:CC:DD:EE:01 (public)"; echo "	Name: DualSense Wireless Controller"; echo "	Alias: DualSense Wireless Controller"; echo "	Icon: input-gaming"
+        echo "	Paired: $( [ -f "$D/paired" ] && echo yes || echo no)"; echo "	Trusted: $( [ -f "$D/trusted" ] && echo yes || echo no)"; echo "	Connected: $( [ -f "$D/connected" ] && echo yes || echo no)"; echo "	RSSI: -52" ;;
+      11:22:33:44:55:66) echo "	Name: Mein Handy"; echo "	Icon: phone"; echo "	Paired: no"; echo "	Connected: no" ;;
+      *) echo "Device ${args[1]} not available"; exit 1 ;;
+    esac ;;
+  pair) [ -f "$D/scanned" ] || { echo "Device ${args[1]} not available"; exit 1; }; touch "$D/paired"; echo "Attempting to pair with ${args[1]}"; echo "Pairing successful" ;;
+  trust) touch "$D/trusted"; echo "Changing ${args[1]} trust succeeded" ;;
+  connect) touch "$D/connected"; echo "Attempting to connect to ${args[1]}"; echo "Connection successful" ;;
+  remove) rm -f "$D/paired" "$D/trusted" "$D/connected"; echo "Device has been removed" ;;
+esac

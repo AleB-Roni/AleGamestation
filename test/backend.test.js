@@ -1177,3 +1177,34 @@ test('Universal-Installer: vorhandenes Abbild statt Download (Teile + Prüfsumme
     await assert.rejects(stick.run({ kind: 'usb', localFile: path.join(dir, 'alt.img.xz'), target }), /xz/);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('Linux-Bluetooth: Controller suchen, anzeigen (Controller zuerst, unbenannte weg), auswählen und koppeln', { skip: process.platform === 'win32' }, async () => {
+  const { BtLinux, parseInfo, parseDevices } = require('../src/main/bt-linux');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ags-bt-'));
+  const old = process.env.FAKE_BT_DIR;
+  process.env.FAKE_BT_DIR = dir;
+  try {
+    assert.deepStrictEqual(parseDevices('Device aa:bb:cc:dd:ee:ff Pad\nquatsch'), [{ mac: 'AA:BB:CC:DD:EE:FF', name: 'Pad' }]);
+    assert.strictEqual(parseInfo('\tConnected: yes\n\tRSSI: 0xffffffc4 (-60)').connected, true);
+    const bt = new BtLinux({ bin: path.join(__dirname, 'fixtures', 'fake-bluetoothctl') });
+    const seen = [];
+    bt.on('devices', (l) => seen.push(l.length));
+    const list = await bt.scan(1);
+    assert.deepStrictEqual(list.map((d) => d.name), ['DualSense Wireless Controller', 'Mein Handy']);
+    assert.ok(list[0].pad && !list[0].paired && list[0].rssi === -52);
+    assert.ok(seen.length >= 1);
+    const steps = [];
+    bt.on('progress', (p) => steps.push(p.text));
+    const r = await bt.pair(list[0].mac);
+    assert.ok(r.paired && r.connected && r.trusted);
+    assert.deepStrictEqual(steps, ['Kopple …', 'Vertraue …', 'Verbinde …']);
+    assert.ok(await bt.remove(list[0].mac));
+    assert.strictEqual(parseInfo(fs.existsSync(path.join(dir, 'paired')) ? 'Paired: yes' : 'Paired: no').paired, false);
+    // Automatisch (Overlay im Spiel): koppelt neue Controller
+    const st = [];
+    const a = await bt.autoPair({ rounds: 1, seconds: 1, onStep: (x) => st.push(x.t) });
+    assert.strictEqual(a.paired, 1);
+    assert.deepStrictEqual(st, ['searching', 'paired', 'done', 'end']);
+    await assert.rejects(new BtLinux({ bin: '/nicht/da' }).scan(1), /Kein Bluetooth/);
+  } finally { if (old === undefined) delete process.env.FAKE_BT_DIR; else process.env.FAKE_BT_DIR = old; fs.rmSync(dir, { recursive: true, force: true }); }
+});

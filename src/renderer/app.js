@@ -1074,6 +1074,7 @@
     done: st.paired ? `Fertig – ${st.paired} Controller verbunden` : 'Kein Controller im Kopplungsmodus gefunden'
   })[st.t] || '';
   App.btPair = function () {
+    if (api.platform === 'linux') return App.btLinux();
     const start = async () => {
       App.closeMenu();
       App.menu({
@@ -1095,6 +1096,58 @@
         { label: 'Abbrechen', icon: 'x', action: () => App.closeMenu() }
       ]
     });
+  };
+
+  /** Linux: Bluetooth-Controller suchen, gefundene anzeigen, auswählen → koppeln */
+  App.btLinux = function () {
+    const st = { list: [], scanning: true, busy: '' };
+    const label = (d) => d.connected ? '✔ verbunden' : d.paired ? 'gekoppelt – auswählen zum Verbinden' : 'gefunden – auswählen zum Koppeln';
+    const items = () => [
+      ...st.list.map((d) => ({
+        label: d.name, icon: d.pad ? 'gamepad' : 'plug', hint: st.busy === d.mac ? 'bitte warten …' : label(d),
+        action: () => (d.connected || d.paired ? deviceMenu(d) : pair(d))
+      })),
+      { label: st.scanning ? 'Suche läuft …' : 'Nochmal suchen', icon: 'search', action: () => { if (!st.scanning) scan(); } },
+      { label: 'Schließen', icon: 'x', action: () => App.closeMenu() }
+    ];
+    const text = () => `Controller in den <b>Kopplungsmodus</b> bringen – er erscheint dann hier, und du wählst ihn aus:<br>
+      <small><b>PS5/PS4:</b> PS + Create/Share halten, bis das Licht schnell blinkt · <b>Xbox:</b> Xbox-Taste an, dann Kopplungstaste oben halten ·
+      <b>Switch Pro / 8BitDo:</b> Sync-Taste halten</small><br>
+      <span id="btlStatus">${st.scanning ? '🔎 Suche …' : st.list.length ? '' : 'Nichts gefunden – Kopplungsmodus prüfen und nochmal suchen.'}</span>`;
+    const refresh = () => {
+      const m = App.modalStack[App.modalStack.length - 1];
+      if (!m || m.id !== 'btl') return;
+      const f = m.focus;
+      m.items = items(); m.text = text();
+      m.focus = Math.min(f, m.items.length - 1);
+      renderModal();
+    };
+    const offDev = api.onBtlDevices((list) => { st.list = list; refresh(); });
+    const scan = async () => {
+      st.scanning = true; refresh();
+      try { st.list = await api.btlScan(20); } catch (e) { App.toast(rommErr(e), 'error', 8000); }
+      st.scanning = false; refresh();
+    };
+    const pair = async (d) => {
+      if (st.busy) return;
+      st.busy = d.mac; refresh();
+      App.toast(`Verbinde ${d.name} …`, 'info', 4000);
+      try { await api.btlPair(d.mac); Sounds.play('open'); App.toast(`🎮 ${d.name} verbunden`, 'ok', 6000); } catch (e) { App.toast(rommErr(e), 'error', 9000); }
+      st.busy = '';
+      try { st.list = await api.btlDevices(); } catch { /* */ }
+      refresh();
+    };
+    const deviceMenu = (d) => App.menu({
+      title: d.name, text: d.connected ? 'Ist verbunden.' : 'Ist gekoppelt, aber gerade nicht verbunden. Meist reicht es, die PS-/Home-Taste zu drücken.',
+      items: [
+        ...(d.connected ? [] : [{ label: 'Jetzt verbinden', icon: 'plug', action: () => { App.closeMenu(); pair(d); } }]),
+        { label: 'Entfernen (vergessen)', icon: 'trash', danger: true, action: async () => { App.closeMenu(); try { await api.btlRemove(d.mac); App.toast(`${d.name} entfernt`, 'info'); st.list = await api.btlDevices(); refresh(); } catch (e) { App.toast(rommErr(e), 'error'); } } },
+        { label: 'Zurück', icon: 'back', action: () => App.closeMenu() }
+      ]
+    });
+    App.menu({ title: 'Bluetooth-Controller verbinden', text: text(), items: items(), onClose: () => { if (typeof offDev === 'function') offDev(); api.btlStop(); } });
+    App.modalStack[App.modalStack.length - 1].id = 'btl';
+    scan();
   };
 
   /** Konsolenmodus beenden – mit Home Assistant vorher fragen: Fernseher aus oder an lassen? */
@@ -1453,7 +1506,7 @@
         { label: 'Neu starten', icon: 'restart', action: () => doPower('restart', 'Neu starten') },
         { label: 'Energie sparen', icon: 'moon', action: () => doPower('sleep', 'Energie sparen') },
         ...(App.os && App.os.os ? [] : [{ label: 'Zum Desktop (Konsolenmodus beenden)', icon: 'logout', action: () => doPower('exit', 'Konsolenmodus beenden') }]),
-        { label: 'PS5-Controller verbinden …', icon: 'gamepad', hint: 'Bluetooth', action: () => { App.closeMenu(); App.btPair(); } },
+        { label: api.platform === 'linux' ? 'Bluetooth-Controller verbinden …' : 'PS5-Controller verbinden …', icon: 'gamepad', hint: 'Bluetooth', action: () => { App.closeMenu(); App.btPair(); } },
         { label: 'Maus- & Tastatursteuerung', icon: 'mouse', hint: Glyphs.comboLabel(App.cfg.controller.mouseModeCombo), action: () => { App.closeMenu(); api.toggleMouseMode(); } },
         ...(App.cfg.homeassistant && App.cfg.homeassistant.enabled ? [
           { label: 'Fernseher einschalten / Eingang wählen', icon: 'tv', action: async () => { App.closeMenu(); try { await api.haTv(true); App.toast('Fernseher angesteuert', 'ok'); } catch (e) { App.toast(String(e.message || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, ''), 'error', 6000); } } },

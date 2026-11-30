@@ -1150,7 +1150,10 @@ async function overlayAction(a) {
       const endAgo = overlayOpenedAt ? (Date.now() - overlayOpenedAt) / 1000 : 0;
       return aleclip.saveReplay(Number(a.seconds) || 0, endAgo);
     }
-    case 'btPair': btPair.run({ rounds: 3, timeout: 8 }).catch(() => {}); return true;
+    case 'btPair':
+      if (process.platform === 'linux') btLinux.autoPair({ onStep: (st) => { send('bt:progress', st); overlay.send('bt:progress', st); } }).catch(() => {});
+      else btPair.run({ rounds: 3, timeout: 8 }).catch(() => {});
+      return true;
     case 'clipShot': return aleclip.command('screenshot');
     case 'clipRecord': return aleclip.command('toggle_record');
     case 'clipReplay': return aleclip.command('set_replay', { enabled: !!a.enabled });
@@ -1473,6 +1476,16 @@ ipcMain.handle('pad:hidCount', () => psWatcher.devices.size);
 // PS-Controller per Bluetooth koppeln (nicht verbundene entfernen, suchen, koppeln)
 ipcMain.handle('bt:pair', () => btPair.run({ rounds: 3, timeout: 8 }));
 ipcMain.handle('bt:running', () => btPair.running);
+// Linux: Bluetooth-Controller suchen, anzeigen, auswählen und koppeln (bluetoothctl)
+const { BtLinux } = require('./bt-linux');
+const btLinux = new BtLinux();
+btLinux.on('devices', (list) => send('btl:devices', list));
+btLinux.on('progress', (p) => send('btl:progress', p));
+ipcMain.handle('btl:scan', (_e, seconds) => btLinux.scan(seconds || 20));
+ipcMain.handle('btl:stop', () => { btLinux.stopScan(); return true; });
+ipcMain.handle('btl:devices', () => btLinux.devices());
+ipcMain.handle('btl:pair', async (_e, mac) => { const r = await btLinux.pair(mac); debug.info('bluetooth', `Gekoppelt: ${mac} ${r.name || ''}`); return r; });
+ipcMain.handle('btl:remove', (_e, mac) => btLinux.remove(mac));
 
 // ---------- Einrichtungsmodus und Desktop-Verknüpfung ----------
 // ---------- AleGamestation OS ----------
