@@ -31,6 +31,17 @@ ipcMain.handle('disks', async () => {
 ipcMain.handle('run', async (_e, opts) => {
   try { return { ok: true, result: await stick.run(FAKE ? { ...opts, target: FAKE } : opts) }; } catch (e) { return { ok: false, error: errMsg(e) }; }
 });
+ipcMain.handle('pickLocal', async () => {
+  const r = process.env.AGS_FAKE_LOCAL ? { canceled: false, filePaths: [process.env.AGS_FAKE_LOCAL] } : await dialog.showOpenDialog(win, {
+    title: 'Vorhandenes Abbild wählen', properties: ['openFile'],
+    filters: [
+      { name: 'AleGamestation-Abbilder', extensions: ['gz', 'img', 'iso', 'raw', 'part00', 'part01', 'part02', 'part03', 'part04', 'part05'] },
+      { name: 'Alle Dateien', extensions: ['*'] }
+    ]
+  });
+  if (r.canceled || !r.filePaths[0]) return { ok: false, canceled: true };
+  try { return { ok: true, image: stick.localImage(r.filePaths[0]), file: r.filePaths[0] }; } catch (e) { return { ok: false, error: errMsg(e) }; }
+});
 ipcMain.handle('cancel', () => stick.cancel());
 ipcMain.handle('clean', () => { try { stick.clean(); return true; } catch { return false; } });
 ipcMain.handle('confirm', async (_e, { title, text, ok }) => {

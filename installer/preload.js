@@ -6,6 +6,7 @@ contextBridge.exposeInMainWorld('inst', {
   disks: () => ipcRenderer.invoke('disks'),
   run: (opts) => ipcRenderer.invoke('run', opts),
   cancel: () => ipcRenderer.invoke('cancel'),
+  pickLocal: () => ipcRenderer.invoke('pickLocal'),
   clean: () => ipcRenderer.invoke('clean'),
   confirm: (o) => ipcRenderer.invoke('confirm', o),
   openUrl: (u) => ipcRenderer.invoke('openUrl', u),

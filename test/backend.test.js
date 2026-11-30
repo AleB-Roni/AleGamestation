@@ -1144,3 +1144,36 @@ test('Eden: Switch-Keys und Firmware von RomM laden und an die richtigen Stellen
     }
   } finally { fake.close(); fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('Universal-Installer: vorhandenes Abbild statt Download (Teile + Prüfsumme, entpackte .img)', async () => {
+  const zlib = require('zlib');
+  const crypto = require('crypto');
+  const { OsStick } = require('../src/main/os-stick');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ags-local-'));
+  try {
+    const img = crypto.randomBytes(1024 * 1024 + 77);
+    const gz = zlib.gzipSync(img);
+    const base = path.join(dir, 'AleGamestation-OS-USB-1.21.5.img.gz');
+    fs.writeFileSync(base + '.part00', gz.subarray(0, 500000));
+    fs.writeFileSync(base + '.part01', gz.subarray(500000));
+    fs.writeFileSync(base + '.sha256', crypto.createHash('sha256').update(gz).digest('hex') + '  x\n');
+    const stick = new OsStick({ cacheDir: path.join(dir, 'cache'), github: 'http://127.0.0.1:1', execPath: process.execPath });
+    const target = path.join(dir, 'stick.img');
+    // Teil 01 gewählt → beide Teile, geprüft, entpackt (ohne GitHub)
+    const r = await stick.run({ kind: 'usb', localFile: base + '.part01', target });
+    assert.strictEqual(r.local, true);
+    assert.ok(fs.readFileSync(target).subarray(0, img.length).equals(img));
+    // Falsche Prüfsumme → Fehler, Datei bleibt liegen
+    fs.writeFileSync(base + '.sha256', '00'.repeat(32));
+    await assert.rejects(stick.run({ kind: 'usb', localFile: base + '.part00', target }), /beschädigt/);
+    assert.ok(fs.existsSync(base + '.part00'));
+    // Entpackte .img (kein gzip) wird 1:1 geschrieben
+    const raw = path.join(dir, 'eigenes.img');
+    fs.writeFileSync(raw, img);
+    await stick.run({ kind: 'usb', localFile: raw, target });
+    assert.ok(fs.readFileSync(target).subarray(0, img.length).equals(img));
+    await assert.rejects(stick.run({ kind: 'usb', localFile: path.join(dir, 'alt.img.xz'), target }), /nicht gefunden/);
+    fs.writeFileSync(path.join(dir, 'alt.img.xz'), 'x');
+    await assert.rejects(stick.run({ kind: 'usb', localFile: path.join(dir, 'alt.img.xz'), target }), /xz/);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});

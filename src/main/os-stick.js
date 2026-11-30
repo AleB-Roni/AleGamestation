@@ -151,10 +151,14 @@ $sys = (Get-CimInstance Win32_LogicalDisk -Filter "DeviceID='$($env:SystemDrive)
 
   /** Prüfsumme über alle Teile zusammen (so wie sie im Release steht) */
   async verify(item, files) {
-    if (!item.sha256Url) return;
-    const r = await this.fetch(item.sha256Url, { headers: { 'User-Agent': 'AleGamestation' }, signal: this.busy.abort.signal });
-    if (!r.ok) throw new Error('Prüfsumme nicht ladbar');
-    const want = String(await r.text()).trim().split(/\s+/)[0].toLowerCase();
+    let text;
+    if (item.sha256File) text = fs.readFileSync(item.sha256File, 'utf8');
+    else if (item.sha256Url) {
+      const r = await this.fetch(item.sha256Url, { headers: { 'User-Agent': 'AleGamestation' }, signal: this.busy.abort.signal });
+      if (!r.ok) throw new Error('Prüfsumme nicht ladbar');
+      text = await r.text();
+    } else return;
+    const want = String(text).trim().split(/\s+/)[0].toLowerCase();
     const h = crypto.createHash('sha256');
     let done = 0; let last = 0;
     for (const f of files) {
@@ -165,20 +169,62 @@ $sys = (Get-CimInstance Win32_LogicalDisk -Filter "DeviceID='$($env:SystemDrive)
       }
     }
     if (h.digest('hex') !== want) {
+      if (item.local) throw new Error('Die Datei ist beschädigt oder unvollständig (Prüfsumme stimmt nicht)');
       for (const f of files) fs.rmSync(f, { force: true });
       throw new Error('Download beschädigt (Prüfsumme stimmt nicht) – bitte nochmal versuchen');
     }
   }
 
   /**
+   * Lokale Datei statt Download: Release-Teile (*.partNN → alle Teile daneben), .img.gz, entpackte .img/.raw oder .iso.
+   * → { local: true, name, files, gzip, size, sha256File?, kind: 'usb'|'iso'|'' }
+   */
+  localImage(file) {
+    if (!file || !fs.existsSync(file)) throw new Error('Datei nicht gefunden');
+    const dir = path.dirname(file);
+    const base = path.basename(file);
+    let files = [file];
+    let name = base;
+    const pm = base.match(/^(.*)\.part(\d+)$/i);
+    if (pm) {
+      name = pm[1];
+      const re = new RegExp('^' + pm[1].replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\.part(\\d+)$', 'i');
+      const parts = fs.readdirSync(dir).map((f) => ({ f, m: f.match(re) })).filter((x) => x.m).sort((a, b) => Number(a.m[1]) - Number(b.m[1]));
+      parts.forEach((x, i) => { if (Number(x.m[1]) !== i) throw new Error(`Teil ${String(i).padStart(2, '0')} fehlt neben ${base} – bitte alle Teile in denselben Ordner legen`); });
+      files = parts.map((x) => path.join(dir, x.f));
+    }
+    if (/\.xz$/i.test(name)) throw new Error('.xz-Abbilder kann der Installer nicht entpacken – bitte die .img.gz-Teile (ab Version 1.21.5) oder eine entpackte .img nehmen');
+    // gzip erkennt man am Dateianfang (1f 8b), nicht nur an der Endung
+    const head = Buffer.alloc(2);
+    const fd = fs.openSync(files[0], 'r');
+    try { fs.readSync(fd, head, 0, 2, 0); } finally { fs.closeSync(fd); }
+    const gzip = head[0] === 0x1f && head[1] === 0x8b;
+    const size = files.reduce((t, f) => t + fs.statSync(f).size, 0);
+    const shaCand = [path.join(dir, name + '.sha256'), path.join(dir, name.replace(/\.gz$/i, '') + '.gz.sha256')];
+    const sha256File = shaCand.find((f) => fs.existsSync(f)) || '';
+    const kind = /\.iso$/i.test(name) || /Installer/i.test(name) ? 'iso' : /USB|\.img/i.test(name) ? 'usb' : '';
+    return { local: true, name, files, gzip, size, sha256File, kind, version: (name.match(/(\d+\.\d+\.\d+)/) || [])[1] || '' };
+  }
+
+  /**
    * Alles in einem: laden, prüfen, schreiben.
-   * opts: { kind: 'usb'|'iso'|'win', variant: 'amd'|'nvidia', version (leer = neueste), disk: { index, size }, target (nur Tests) }
+   * opts: { kind: 'usb'|'iso'|'win', variant: 'amd'|'nvidia', version (leer = neueste), disk: { index, size }, localFile, target (nur Tests) }
+   * localFile: vorhandenes Abbild statt Download (siehe localImage)
    * 'win' lädt den Windows-Installer und startet ihn.
    */
   async run(opts) {
     if (this.busy) throw new Error('Es läuft schon ein Vorgang');
     this.busy = { abort: new AbortController(), cancelled: false };
     try {
+      if (opts.localFile) {
+        const loc = this.localImage(opts.localFile);
+        if (opts.disk && opts.kind === 'usb' && opts.disk.size < USB_MIN_BYTES) throw new Error('Der Stick ist zu klein – mindestens 32 GB');
+        if (opts.disk && !loc.gzip && loc.size > opts.disk.size) throw new Error('Das Abbild ist größer als der Stick');
+        await this.verify(loc, loc.files);
+        if (this.busy.cancelled) throw new Error('Abgebrochen');
+        await this.write({ files: loc.files, gzip: loc.gzip, disk: opts.disk ? opts.disk.index : null, diskSize: opts.disk ? opts.disk.size : 0, target: opts.target || null });
+        return { version: loc.version, name: loc.name, kind: opts.kind, local: true };
+      }
       const rels = await this.releases();
       const rel = opts.version ? rels.find((x) => x.version === opts.version) : rels[0];
       if (!rel) throw new Error(`Version ${opts.version || ''} nicht gefunden`);

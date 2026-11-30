@@ -48,10 +48,17 @@
     </div>
 
     <div id="stickOpts" class="hidden">
+      <h2>Woher kommt das Abbild?</h2>
+      <div class="seg" id="sources">
+        <button data-source="github">Von GitHub laden <small>gewählte Version, wird geprüft</small></button>
+        <button data-source="local">Vorhandene Datei … <small id="localInfo">.img.gz, Teile (.part00 …), .img oder .iso</small></button>
+      </div>
+      <div id="variantBox">
       <h2>Für welche Grafik?</h2>
       <div class="seg" id="variants">
         <button data-variant="amd">AMD / Intel <small>(z. B. Ryzen mit Grafik, Laptops)</small></button>
         <button data-variant="nvidia">NVIDIA <small>(Rechner mit NVIDIA-Grafikkarte)</small></button>
+      </div>
       </div>
       <div class="row between">
         <h2>Auf welchen USB-Stick?</h2>
