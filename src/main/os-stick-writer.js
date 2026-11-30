@@ -31,17 +31,27 @@ function report(o, force = false) {
 const cancelled = () => !!job.cancel && fs.existsSync(job.cancel);
 
 function ps(script) {
-  return execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', script],
-    { encoding: 'utf8', windowsHide: true, timeout: 120000 });
+  try {
+    return execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', script],
+      { encoding: 'utf8', windowsHide: true, timeout: 120000, stdio: ['ignore', 'pipe', 'pipe'] });
+  } catch (err) {
+    // Die eigentliche PowerShell-Meldung steht in stderr, nicht in der ersten Zeile von err.message („Command failed: …“)
+    const lines = String(err.stderr || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean)
+      .filter((l) => !/^(At line|In Zeile|Bei |\+|CategoryInfo|FullyQualifiedErrorId|~)/.test(l) && !/^\+ /.test(l));
+    throw new Error(lines[0] || (err.status != null ? `PowerShell-Fehler (Code ${err.status})` : err.message.split('\n')[0]));
+  }
 }
 
 /** Windows: Datenträger prüfen (richtige Größe, nicht das System) und alle Partitionen entfernen */
 function prepareDisk(n, expectedSize) {
   report({ phase: 'prepare', text: 'Bereite den USB-Stick vor …' }, true);
   ps(`$ErrorActionPreference = 'Stop'
+[Console]::OutputEncoding = [Text.Encoding]::UTF8
 $d = Get-Disk -Number ${Number(n)}
 if ($d.IsBoot -or $d.IsSystem) { throw 'Das ist die Systemfestplatte – abgebrochen.' }
-if (${Number(expectedSize) || 0} -gt 0 -and [int64]$d.Size -ne [int64]${Number(expectedSize) || 0}) { throw 'Der Stick hat sich geändert (andere Größe) – bitte neu auswählen.' }
+# Win32_DiskDrive (Auswahlliste) rechnet die Größe über die Geometrie aus und ist ein paar MB kleiner als Get-Disk → 2 % Spielraum
+$exp = [int64]${Number(expectedSize) || 0}
+if ($exp -gt 0 -and [math]::Abs([int64]$d.Size - $exp) -gt [math]::Max([int64]67108864, [int64]($exp * 0.02))) { throw "Der Stick hat sich geändert (jetzt $([math]::Round($d.Size / 1GB, 1)) GB) – bitte neu auswählen." }
 if ($d.IsOffline) { Set-Disk -Number ${Number(n)} -IsOffline $false }
 if ($d.IsReadOnly) { Set-Disk -Number ${Number(n)} -IsReadOnly $false }
 if ($d.PartitionStyle -ne 'RAW') { Clear-Disk -Number ${Number(n)} -RemoveData -RemoveOEM -Confirm:$false }`);
