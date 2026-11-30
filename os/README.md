@@ -66,6 +66,12 @@ Installations-Stick erstellen – jeweils in der neuesten oder einer älteren Ve
    **`spieler`** (Passwort **`alegamestation`**) automatisch an. Danach richtet es wie gewohnt die Emulatoren ein
    (Internet nötig, dauert beim ersten Mal etwas).
 
+**USB-Modus (automatisch):** Läuft das System von einem USB-Laufwerk, schaltet es bei jedem Start einen schonenden
+Modus ein: Protokolle und Browser-Cache nur im Arbeitsspeicher, komprimiertes und selteneres Schreiben auf den Stick,
+keine Dateisuche im Hintergrund, und häufig gebrauchte Programmteile (App, Oberfläche, Grafiktreiber, Schriften) werden
+nach dem Start einmal am Stück in den Arbeitsspeicher geladen. Das Einrichten der Emulatoren läuft mit niedrigster
+Priorität. Am meisten bringt trotzdem schnelle Hardware: USB-3-Anschluss und ein schneller Stick oder eine kleine USB-SSD.
+
 Der Stick bekommt die gleichen System-Updates wie eine installierte Version (☰-Menü → „System aktualisieren“).
 Welches Abbild? Das normale läuft auf fast allem (AMD, Intel, auch Laptops). Das NVIDIA-Abbild nur für Rechner mit
 NVIDIA-Grafikkarte.
@@ -127,6 +133,7 @@ os/
     usr/libexec/alegamestation-firstboot        Emulatoren, Cores, ROM-Ordner (pro Benutzer)
     usr/libexec/alegamestation-os-update        bootc upgrade
     usr/libexec/alegamestation-usb-setup        USB-Abbild: Partition beim ersten Start vergrößern, Deutsch einstellen
+    usr/libexec/alegamestation-usb-tune/-preload USB-Modus: weniger Schreibzugriffe, häufige Dateien in den RAM laden
     usr/share/gamescope-session-plus/sessions.d/alegamestation   Gamescope-Sitzung
     usr/share/wayland-sessions/gamescope-session-alegamestation.desktop
     etc/sddm.conf.d/zz-zz-alegamestation.conf   Autologin in den Spielmodus

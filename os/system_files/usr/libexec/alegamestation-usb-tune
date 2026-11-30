@@ -1,0 +1,34 @@
+#!/usr/bin/bash
+# AleGamestation OS vom USB-Stick flüssiger machen (bei jedem Start, nur wenn das System auf einem USB-Laufwerk liegt).
+# USB-Sticks sind bei vielen kleinen Schreibzugriffen extrem langsam – dann hängt die ganze Oberfläche. Deshalb:
+#  - Protokolle nur im Arbeitsspeicher (journald volatile)
+#  - weniger und kleinere Schreibzugriffe: btrfs mit zstd-Kompression, noatime, seltener auf den Stick schreiben
+#  - KDE-Dateisuche (Baloo) aus
+#  - Markierung /run/alegamestation-usb: die App legt ihren Browser-Cache dann in den Arbeitsspeicher
+# Das Vorladen häufig gebrauchter Dateien in den Arbeitsspeicher übernimmt alegamestation-usb-preload.
+set -u
+log() { echo "alegamestation-usb-tune: $*"; }
+MNT=/; mountpoint -q /sysroot && MNT=/sysroot
+dev="$(readlink -f "$(findmnt -nvo SOURCE "$MNT" | head -1)")"
+disk="$(lsblk -no PKNAME "$dev" 2>/dev/null | head -1)"
+tran="$(lsblk -dno TRAN "/dev/$disk" 2>/dev/null | head -1)"
+if [ "$tran" != "usb" ] && [ "${AGS_FORCE_USB_TUNE:-0}" != 1 ]; then log "System liegt nicht auf USB ($dev, ${tran:-?}) – nichts zu tun"; exit 0; fi
+log "System läuft vom USB-Laufwerk $disk – schalte den USB-Modus ein"
+echo "$disk" > /run/alegamestation-usb
+
+# Protokolle nur im RAM
+mkdir -p /run/systemd/journald.conf.d
+printf '[Journal]\nStorage=volatile\nRuntimeMaxUse=64M\n' > /run/systemd/journald.conf.d/50-alegamestation-usb.conf
+systemctl restart systemd-journald 2>/dev/null || true
+
+# Weniger schreiben: Kompression (gilt für neu geschriebene Daten), keine Zugriffszeiten, Daten seltener festschreiben
+if [ "$(findmnt -no FSTYPE /var)" = btrfs ]; then
+  mount -o remount,compress=zstd:1,noatime,commit=120 /var 2>&1 || true
+fi
+
+# KDE-Dateisuche aus (indiziert sonst im Hintergrund den ganzen Stick)
+if [ ! -f /etc/xdg/baloofilerc ]; then
+  mkdir -p /etc/xdg
+  printf '[Basic Settings]\nIndexing-Enabled=false\n' > /etc/xdg/baloofilerc
+fi
+exit 0

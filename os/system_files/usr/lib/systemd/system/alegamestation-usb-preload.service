@@ -1,0 +1,13 @@
+[Unit]
+Description=AleGamestation OS – USB-Modus: häufig gebrauchte Dateien in den Arbeitsspeicher laden
+After=alegamestation-usb-tune.service
+ConditionPathExists=/run/alegamestation-usb
+
+[Service]
+Type=simple
+ExecStart=/usr/libexec/alegamestation-usb-preload
+Nice=19
+IOSchedulingClass=idle
+
+[Install]
+WantedBy=multi-user.target

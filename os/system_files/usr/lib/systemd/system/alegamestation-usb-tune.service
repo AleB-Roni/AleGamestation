@@ -1,0 +1,12 @@
+[Unit]
+Description=AleGamestation OS – USB-Modus (weniger Schreibzugriffe auf den Stick, Protokolle im RAM)
+After=local-fs.target
+Before=display-manager.service systemd-user-sessions.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/alegamestation-usb-tune
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

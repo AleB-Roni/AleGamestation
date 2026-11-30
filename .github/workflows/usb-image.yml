@@ -41,7 +41,9 @@ jobs:
           printf '%s\n' "FROM ghcr.io/aleb-roni/${{ matrix.image }}:stable" \
             "COPY os/system_files/usr/libexec/alegamestation-usb-setup /usr/libexec/alegamestation-usb-setup" \
             "COPY os/system_files/usr/lib/systemd/system/alegamestation-usb-setup.service /usr/lib/systemd/system/alegamestation-usb-setup.service" \
-            "RUN chmod 0755 /usr/libexec/alegamestation-usb-setup && systemctl enable alegamestation-usb-setup.service" > Containerfile.usb
+            "COPY os/system_files/usr/libexec/alegamestation-usb-tune os/system_files/usr/libexec/alegamestation-usb-preload /usr/libexec/" \
+            "COPY os/system_files/usr/lib/systemd/system/alegamestation-usb-tune.service os/system_files/usr/lib/systemd/system/alegamestation-usb-preload.service /usr/lib/systemd/system/" \
+            "RUN chmod 0755 /usr/libexec/alegamestation-usb-* && systemctl enable alegamestation-usb-setup.service alegamestation-usb-tune.service alegamestation-usb-preload.service" > Containerfile.usb
           sudo podman build -f Containerfile.usb -t localhost/ags-usb:latest .
 
       - name: Disk-Abbild bauen (bootc install to-disk)

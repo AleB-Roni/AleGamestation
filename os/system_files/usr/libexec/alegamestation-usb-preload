@@ -1,0 +1,22 @@
+#!/usr/bin/bash
+# USB-Modus: häufig gebrauchte Programmteile einmal am Stück in den Arbeitsspeicher lesen.
+# Am Stück lesen ist auch auf USB-Sticks schnell; danach kommen App, Oberfläche, Grafiktreiber und Schriften
+# aus dem RAM statt vom Stick – Menüs reagieren flüssig. Läuft mit niedrigster Priorität im Hintergrund.
+set -u
+[ -f /run/alegamestation-usb ] || exit 0
+mem_kb="$(awk '/MemTotal/ {print $2}' /proc/meminfo)"
+# Unter 6 GB RAM nur die App selbst
+DIRS=(/usr/lib/alegamestation)
+if [ "${mem_kb:-0}" -ge 6000000 ]; then
+  DIRS+=(/usr/share/fonts /usr/lib64/dri /usr/lib64/gbm /usr/share/vulkan /usr/lib64/qt6/plugins/platforms /usr/lib64/qt6/plugins/kwin /usr/lib64/qt6/qml/QtQuick /usr/lib64/qt6/qml/org/kde/kirigami /usr/share/plasma /usr/share/icons/breeze)
+  for f in /usr/lib64/libQt6*.so* /usr/lib64/libKF6*.so* /usr/lib64/libkwin*.so* /usr/lib64/libLLVM*.so* /usr/lib64/libvulkan*.so* /usr/bin/kwin_wayland /usr/bin/plasmashell /usr/bin/gamescope /usr/bin/Xwayland; do
+    [ -e "$f" ] && DIRS+=("$f")
+  done
+fi
+start=$(date +%s)
+total=0
+while IFS= read -r -d '' f; do
+  cat "$f" > /dev/null 2>&1
+  total=$((total + $(stat -c %s "$f" 2>/dev/null || echo 0)))
+done < <(find "${DIRS[@]}" -xdev -type f -size -200M -print0 2>/dev/null)
+echo "alegamestation-usb-preload: $((total / 1048576)) MB in den Arbeitsspeicher geladen ($(( $(date +%s) - start )) s)"

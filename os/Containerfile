@@ -24,7 +24,7 @@ RUN set -eux; \
                /usr/libexec/alegamestation-session-select /usr/libexec/alegamestation-firstboot /usr/libexec/alegamestation-os-update \
                /usr/libexec/alegamestation-gpu-check /usr/libexec/alegamestation-tailscale /usr/libexec/alegamestation-apply-wallpaper \
                /usr/libexec/alegamestation-autostart /usr/libexec/alegamestation-shares \
-               /usr/libexec/alegamestation-usb-setup; \
+               /usr/libexec/alegamestation-usb-setup /usr/libexec/alegamestation-usb-tune /usr/libexec/alegamestation-usb-preload; \
     echo "${APP_VERSION}" > /usr/share/alegamestation/os-version; \
     # xprop: eigene Fenster (Overlay, Tastatur) als Gamescope-Overlay markieren; unzip: RetroArch-Cores
     dnf5 install -y --setopt=install_weak_deps=False xprop unzip || dnf install -y xprop unzip; \
@@ -36,6 +36,8 @@ RUN set -eux; \
     systemctl --global enable alegamestation-firstboot.service; \
     # USB-Stick-Abbild: Partition beim ersten Start vergrößern, Deutsch einstellen (nicht bei Installer-Installationen)
     systemctl enable alegamestation-usb-setup.service; \
+    # Vom USB-Stick: weniger Schreibzugriffe, Protokolle im RAM, häufige Dateien vorladen (schaltet sich nur bei USB ein)
+    systemctl enable alegamestation-usb-tune.service alegamestation-usb-preload.service; \
     # Bazzite bootet sonst in die Steam-Oberfläche – AleGamestation ist der Spielmodus
     sed -i 's/^Session=.*/Session=plasma.desktop/' /usr/lib/sddm/sddm.conf.d/holo.conf || true; \
     # Desktop läuft immer, AleGamestation startet darauf im Vollbild; KWin-Regeln dafür

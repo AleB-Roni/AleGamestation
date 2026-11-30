@@ -10,6 +10,9 @@ Type=exec
 ExecStart=/usr/libexec/alegamestation-firstboot
 Restart=on-failure
 RestartSec=60
+# Niedrige Priorität: Emulatoren laden darf die Oberfläche nicht ausbremsen (vor allem vom USB-Stick)
+Nice=10
+IOSchedulingClass=idle
 
 [Install]
 WantedBy=default.target

@@ -18,6 +18,13 @@ protocol.registerSchemesAsPrivileged([{ scheme: 'agsromm', privileges: { standar
 const fs = require('fs');
 const path = require('path');
 const { ConfigStore, DEFAULT_CONFIG } = require('./config');
+// AleGamestation OS vom USB-Stick (alegamestation-usb-tune setzt die Markierung): Browser-Cache in den Arbeitsspeicher,
+// keine Shader-Zwischenspeicher auf dem Stick – jeder kleine Schreibzugriff bremst auf USB-Sticks die Oberfläche
+if (process.platform === 'linux' && fs.existsSync('/run/alegamestation-usb')) {
+  app.commandLine.appendSwitch('disk-cache-dir', path.join(require('os').tmpdir(), 'alegamestation-cache'));
+  app.commandLine.appendSwitch('disk-cache-size', String(64 * 1024 * 1024));
+  app.commandLine.appendSwitch('disable-gpu-shader-disk-cache');
+}
 const { scanLibrary, detectEmulators } = require('./library');
 const { Launcher } = require('./launcher');
 const { GamepadWatcher, BUTTONS } = require('./gamepad-watcher');

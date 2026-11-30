@@ -41,7 +41,7 @@ jobs:
           CHANGED="$(git diff --name-only "$PREV" HEAD)"
           echo "$CHANGED" | sed 's/^/  /'
           if echo "$CHANGED" | grep -qE '^os/installer/'; then echo "iso=true" >> "$GITHUB_OUTPUT"; else echo "iso=false" >> "$GITHUB_OUTPUT"; fi
-          if echo "$CHANGED" | grep -qE '^os/usb/|alegamestation-usb-setup|^\.github/workflows/usb-image\.yml'; then echo "usb=true" >> "$GITHUB_OUTPUT"; else echo "usb=false" >> "$GITHUB_OUTPUT"; fi
+          if echo "$CHANGED" | grep -qE '^os/usb/|alegamestation-usb-|^\.github/workflows/usb-image\.yml'; then echo "usb=true" >> "$GITHUB_OUTPUT"; else echo "usb=false" >> "$GITHUB_OUTPUT"; fi
           cat "$GITHUB_OUTPUT"
 
   build-windows:
