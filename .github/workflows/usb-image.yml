@@ -48,12 +48,15 @@ jobs:
         run: |
           # Das System installiert sich selbst in eine Abbild-Datei (wie auf einen Stick):
           # --generic-image = für Wechseldatenträger (kein Eintrag im BIOS, Standard-EFI-Pfad, startet überall)
+          # --karg bluetooth.disable_ertm=1: setzt Bazzites Hardware-Einrichtung sonst beim ersten Start selbst –
+          #   per rpm-ostree, also mit neuer System-Kopie und Neustart (vom USB-Stick über 10 Minuten)
           mkdir -p output
           truncate -s 24G output/disk.raw
           sudo podman run --rm --privileged --pid=host --security-opt label=type:unconfined_t --security-opt apparmor=unconfined \
             -v /dev:/dev -v /var/lib/containers:/var/lib/containers -v "$PWD/output:/output" \
             localhost/ags-usb:latest \
             bootc install to-disk --via-loopback --generic-image --wipe --filesystem btrfs \
+              --karg bluetooth.disable_ertm=1 \
               --target-imgref "ghcr.io/aleb-roni/${{ matrix.image }}:stable" /output/disk.raw
           sudo ls -lsh output
 
