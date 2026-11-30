@@ -11,7 +11,18 @@ function show(view) {
   for (const v of ['viewLoading', 'viewChoose', 'viewProgress', 'viewDone']) $('#' + v).classList.toggle('hidden', v !== view);
 }
 const rel = () => st.releases.find((r) => r.version === st.version);
-const item = () => { const r = rel(); if (!r) return null; return st.kind === 'win' ? r.win : st.kind ? (r[st.kind] || {})[st.variant] : null; };
+/** Sticks: Release mit Abbild – die gewählte Version oder (wenn sie keins hat) die neueste ältere mit Abbild.
+ *  ISO und USB-Abbild werden nur bei Änderungen neu gebaut; das System darauf aktualisiert sich danach selbst. */
+const stickRel = (k) => {
+  const i = st.releases.findIndex((r) => r.version === st.version);
+  return st.releases.slice(Math.max(0, i)).find((r) => Object.keys(r[k] || {}).length) || null;
+};
+const item = () => {
+  const r = rel(); if (!r || !st.kind) return null;
+  if (st.kind === 'win') return r.win;
+  const sr = stickRel(st.kind);
+  return sr ? (sr[st.kind] || {})[st.variant] || null : null;
+};
 
 async function loadReleases() {
   show('viewLoading');
@@ -46,18 +57,21 @@ function render() {
   // Karten: was gibt es in dieser Version?
   for (const c of document.querySelectorAll('.card')) {
     const k = c.dataset.kind;
-    const has = r && (k === 'win' ? !!r.win : Object.keys(r[k] || {}).length > 0);
+    const sr = k === 'win' ? r : stickRel(k);
+    const has = r && (k === 'win' ? !!r.win : !!sr);
     c.disabled = !has && k === 'win'; // Sticks gehen auch ohne Download (vorhandene Datei)
     c.classList.toggle('sel', st.kind === k && !c.disabled);
     let note = '';
     if (!has) note = k === 'win' ? 'In dieser Version nicht verfügbar' : 'Nicht in dieser Version – nur mit vorhandener Datei';
     else if (k === 'win') note = GB(r.win.size) + ' Download';
-    else note = Object.values(r[k]).map((x) => GB(x.size)).filter((v, i, a) => a.indexOf(v) === i)[0] + ' Download';
+    else note = Object.values(sr[k]).map((x) => GB(x.size)).filter((v, i, a) => a.indexOf(v) === i)[0] + ' Download' + (sr.version !== r.version ? ` · Abbild von ${sr.version}, aktualisiert sich danach` : '');
     c.querySelector('.note').textContent = note;
   }
   if (st.kind === 'win' && !(r && r.win)) st.kind = '';
-  const remote = !!(r && st.kind && st.kind !== 'win' && Object.keys(r[st.kind] || {}).length);
-  if ((st.kind === 'usb' || st.kind === 'iso') && !remote) st.source = 'local';
+  const srk = st.kind && st.kind !== 'win' ? stickRel(st.kind) : null;
+  const remote = !!(r && srk);
+  // Kein Abbild auf GitHub → automatisch „Vorhandene Datei“; wieder zurück, sobald eins da ist (außer selbst gewählt)
+  if ((st.kind === 'usb' || st.kind === 'iso') && !remote) { if (st.source !== 'local') { st.source = 'local'; st.sourceAuto = true; } } else if (remote && st.sourceAuto) { st.source = 'github'; st.sourceAuto = false; }
   const stickKind = st.kind === 'usb' || st.kind === 'iso';
   $('#stickOpts').classList.toggle('hidden', !stickKind);
   if (stickKind) {
@@ -65,11 +79,11 @@ function render() {
     $('#localInfo').textContent = st.local ? `${st.local.name} · ${GB(st.local.size)}${st.local.sha256File ? ' · mit Prüfsumme' : ''}` : '.img.gz, Teile (.part00 …), .img oder .iso';
     $('#variantBox').classList.toggle('hidden', st.source === 'local');
     for (const b of document.querySelectorAll('#variants button')) {
-      const ok = !!(r[st.kind] || {})[b.dataset.variant];
+      const ok = !!(srk && (srk[st.kind] || {})[b.dataset.variant]);
       b.disabled = !ok;
       b.classList.toggle('sel', st.variant === b.dataset.variant && ok);
     }
-    if (remote && !(r[st.kind] || {})[st.variant]) st.variant = Object.keys(r[st.kind])[0];
+    if (remote && !(srk[st.kind] || {})[st.variant]) st.variant = Object.keys(srk[st.kind])[0];
     const min = st.kind === 'usb' ? USB_MIN : (item() ? item().size : 0);
     if (!st.disks.length) {
       if (!/Suche|err/.test($('#disks').innerHTML) || !$('#disks').innerHTML) $('#disks').innerHTML = '<div class="empty">Kein USB-Stick gefunden. Stick einstecken und „Sticks neu suchen“ klicken.</div>';
@@ -126,7 +140,7 @@ async function go() {
   $('#progTitle').textContent = st.kind === 'win' ? 'AleGamestation für Windows' : st.kind === 'usb' ? 'USB-Stick zum Mitnehmen wird erstellt' : 'Installations-Stick wird erstellt';
   $('#progHint').textContent = st.kind === 'win' ? '' : 'Windows meldet zwischendurch evtl. „Datenträger muss formatiert werden“ – einfach mit Abbrechen schließen, nicht formatieren.';
   setProgress({ phase: 'download', text: 'Starte …' });
-  const r = await inst.run({ kind: st.kind, variant: st.variant, version: st.version, disk: st.disk ? { index: st.disk.index, size: st.disk.size } : null, localFile: local ? st.localFile : '' });
+  const r = await inst.run({ kind: st.kind, variant: st.variant, version: it && st.kind !== 'win' ? it.version : st.version, disk: st.disk ? { index: st.disk.index, size: st.disk.size } : null, localFile: local ? st.localFile : '' });
   st.busy = false;
   done(r);
 }
@@ -182,6 +196,7 @@ for (const c of document.querySelectorAll('.card')) c.onclick = () => {
   if ((st.kind === 'usb' || st.kind === 'iso') && !st.disks.length) loadDisks(); else render();
 };
 for (const b of document.querySelectorAll('#sources button')) b.onclick = async () => {
+  st.sourceAuto = false;
   if (b.dataset.source === 'local') {
     const r = await inst.pickLocal();
     if (r.canceled) return;

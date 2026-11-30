@@ -7,12 +7,43 @@ on:
   push:
     tags: ['v*']
   workflow_dispatch:
+    inputs:
+      full:
+        description: 'Installations-ISO und USB-Abbild auf jeden Fall neu bauen'
+        type: boolean
+        default: false
 
 permissions:
   contents: write
   packages: write
 
 jobs:
+  # Was muss neu gebaut werden? Installations-ISO und USB-Abbild ändern sich selten (die ISO lädt das System
+  # beim Installieren ohnehin frisch, ein USB-Stick aktualisiert sich selbst) – sie werden nur gebaut, wenn sich
+  # ihre Dateien seit dem letzten Release geändert haben. Spart pro Release rund eine Stunde.
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      iso: ${{ steps.c.outputs.iso }}
+      usb: ${{ steps.c.outputs.usb }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - id: c
+        run: |
+          VER="$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' package.json | head -1)"
+          PREV="$(git tag --list 'v*' --sort=-v:refname | grep -vx "v$VER" | head -1)"
+          echo "Letztes Release: ${PREV:-keins}"
+          if [ "${{ inputs.full }}" = "true" ] || [ -z "$PREV" ]; then
+            echo "iso=true" >> "$GITHUB_OUTPUT"; echo "usb=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          CHANGED="$(git diff --name-only "$PREV" HEAD)"
+          echo "$CHANGED" | sed 's/^/  /'
+          if echo "$CHANGED" | grep -qE '^os/installer/'; then echo "iso=true" >> "$GITHUB_OUTPUT"; else echo "iso=false" >> "$GITHUB_OUTPUT"; fi
+          if echo "$CHANGED" | grep -qE '^os/usb/|alegamestation-usb-setup|^\.github/workflows/usb-image\.yml'; then echo "usb=true" >> "$GITHUB_OUTPUT"; else echo "usb=false" >> "$GITHUB_OUTPUT"; fi
+          cat "$GITHUB_OUTPUT"
+
   build-windows:
     runs-on: windows-latest
     steps:
@@ -82,7 +113,7 @@ jobs:
           printf '\n**Am einfachsten:** AleGamestation-Installer-%s.exe starten – installiert die Windows-App oder erstellt einen AleGamestation-OS-USB-Stick (zum Mitnehmen oder zum Installieren), immer in der neuesten oder einer gewählten Version.\n' "$VER" >> notes.md
           printf '\n**Installation (Windows):** AleGamestation-Setup-%s.exe herunterladen und starten. Installierte Versionen aktualisieren sich über das Menü → „Nach Updates suchen“.\n' "$VER" >> notes.md
           printf '\n**Linux:** AleGamestation-%s-linux-x86_64.AppImage (ausführbar machen und starten).\n' "$VER" >> notes.md
-          printf '\n**AleGamestation OS:** AleGamestation-OS-Installer-%s.iso (NVIDIA: AleGamestation-OS-NVIDIA-Installer) auf einen USB-Stick schreiben, davon starten und installieren – Internet nötig. Anleitung: os/README.md\n' "$VER" >> notes.md
+          printf '\n**AleGamestation OS:** Installations-ISO und USB-Abbild am einfachsten über den Universal-Installer – er nimmt automatisch das neueste vorhandene Abbild (sie werden nur neu gebaut, wenn sie sich ändern; das System darauf aktualisiert sich nach der Installation selbst). Anleitung: os/README.md\n' >> notes.md
           gh release create "$TAG" \
             "dist/AleGamestation-Setup-$VER.exe" \
             "dist/AleGamestation-Setup-$VER.exe.blockmap" \
@@ -191,7 +222,8 @@ jobs:
           done
 
   build-iso:
-    needs: build-os
+    needs: [changes, build-os]
+    if: needs.changes.outputs.iso == 'true'
     runs-on: ubuntu-latest
     container:
       image: registry.fedoraproject.org/fedora:latest
@@ -228,5 +260,6 @@ jobs:
 
   # USB-Stick-Abbild („wie Batocera“) – eigener Workflow, lässt sich auch einzeln starten
   build-usb:
-    needs: build-os
+    needs: [changes, build-os]
+    if: needs.changes.outputs.usb == 'true'
     uses: ./.github/workflows/usb-image.yml
