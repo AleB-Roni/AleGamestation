@@ -1108,3 +1108,39 @@ test('RomM: im Heimnetz finden und per QR-Code koppeln (ohne Benutzer/Passwort)'
     assert.match(qrDataUrl('x'), /^data:image\/svg/);
   } finally { fake.close(); }
 });
+
+test('Eden: Switch-Keys und Firmware von RomM laden und an die richtigen Stellen legen', async () => {
+  const { RomM, extractZip } = require('../src/main/romm');
+  const ec = require('../src/main/eden-config');
+  const fake = await require('./fake-romm').start();
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ags-eden-keys-'));
+  try {
+    // Portable Eden (user-Ordner neben der Startdatei) → dort landet alles
+    const exe = path.join(dir, 'Eden', 'eden.exe');
+    fs.mkdirSync(path.join(dir, 'Eden', 'user'), { recursive: true });
+    fs.writeFileSync(exe, '');
+    assert.strictEqual(ec.edenDataDir(exe), path.join(dir, 'Eden', 'user'));
+    assert.ok(!ec.hasKeys(exe));
+    // Alte Firmware wird ersetzt
+    fs.mkdirSync(ec.firmwareDir(exe), { recursive: true });
+    fs.writeFileSync(path.join(ec.firmwareDir(exe), 'alt.nca'), 'ALT');
+    const romm = new RomM({ getConfig: () => ({ romm: { enabled: true, url: fake.url, token: 'rmm_test' } }), fetch: globalThis.fetch, cacheDir: dir });
+    const files = (await romm.firmware({ id: 'switch', name: 'Nintendo Switch' })).filter((f) => ec.switchFileKind(f.name));
+    assert.deepStrictEqual(files.map((f) => f.name), ['prod.keys', 'title.keys', 'Firmware 19.0.1.zip']);
+    const got = [];
+    for (const f of files) got.push({ name: f.name, file: await romm.downloadFirmware(f, path.join(dir, 'dl')) });
+    const r = await ec.installSwitchFiles(exe, got, extractZip);
+    assert.deepStrictEqual(r.keys, ['prod.keys', 'title.keys']);
+    assert.strictEqual(r.firmware, 2);
+    assert.ok(ec.hasKeys(exe));
+    assert.strictEqual(fs.readFileSync(path.join(ec.keysDir(exe), 'prod.keys'), 'utf8'), 'header_key = 00\n');
+    assert.deepStrictEqual(fs.readdirSync(ec.firmwareDir(exe)).sort(), ['aaa.nca', 'bbb.cnmt.nca']);
+    // Ohne portablen Ordner: Standardort
+    const exe2 = path.join(dir, 'other', 'eden.AppImage');
+    if (process.platform !== 'win32') {
+      const old = process.env.XDG_DATA_HOME; process.env.XDG_DATA_HOME = path.join(dir, 'xdg');
+      assert.strictEqual(ec.keysDir(exe2), path.join(dir, 'xdg', 'eden', 'keys'));
+      if (old === undefined) delete process.env.XDG_DATA_HOME; else process.env.XDG_DATA_HOME = old;
+    }
+  } finally { fake.close(); fs.rmSync(dir, { recursive: true, force: true }); }
+});

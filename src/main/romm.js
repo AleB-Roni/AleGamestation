@@ -309,6 +309,30 @@ class RomM extends EventEmitter {
     return out;
   }
 
+  /** Firmware/BIOS-Dateien einer Konsole aus RomMs Firmware-Bereich (z.B. Switch: prod.keys, title.keys, Firmware.zip) */
+  async firmware(sys) {
+    const plats = await this.platformsFor(sys);
+    const out = [];
+    for (const p of plats) {
+      let list;
+      try { list = await this.request('/api/firmware', { query: { platform_id: p.id } }); } catch (err) {
+        if (/Anmeldung abgelehnt/.test(err.message)) throw new Error('RomM: Keine Berechtigung für Firmware – beim Client-Token „firmware.read“ erlauben (oder neu per QR-Code verbinden)');
+        throw err;
+      }
+      for (const f of Array.isArray(list) ? list : []) if (!f.missing_from_fs) out.push({ id: f.id, name: f.file_name, size: f.file_size_bytes || 0, platform: p.name });
+    }
+    return out;
+  }
+
+  /** Eine Firmware-Datei laden → Pfad */
+  async downloadFirmware(fw, destDir) {
+    fs.mkdirSync(destDir, { recursive: true });
+    const r = await this.request(`/api/firmware/${fw.id}/content/${encodeURIComponent(fw.name)}`, { raw: true, timeout: 600000 });
+    const file = path.join(destDir, path.basename(fw.name));
+    await pipeline(Readable.fromWeb(r.body), fs.createWriteStream(file));
+    return file;
+  }
+
   /** Cover über die App holen (mit Anmeldung) und zwischenspeichern */
   async coverFile(romId) {
     const dir = path.join(this.cacheDir, 'covers');

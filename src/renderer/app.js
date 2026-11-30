@@ -1165,6 +1165,24 @@
       onClose: () => { if (!finished) { api.rommPairCancel(); if (typeof off === 'function') off(); } }
     });
   };
+  /** Switch: prod.keys/title.keys und Firmware aus RomMs Firmware-Bereich in Eden einspielen */
+  App.edenSwitchInstall = async function (confirmed = false) {
+    let st;
+    try { st = await api.edenSwitchFiles(); } catch (e) { App.toast(rommErr(e), 'error', 9000); return; }
+    if (!st.connected) { App.toast('Erst mit RomM verbinden (Einstellungen → Bibliothek → RomM)', 'info', 7000); return; }
+    if (!st.files.length) {
+      App.menu({ title: 'Keine Keys auf RomM', text: 'Auf deinem RomM liegen für die Nintendo Switch keine Keys oder Firmware.<br>In RomM: Plattform <b>Nintendo Switch</b> → <b>Firmware</b> → <b>prod.keys</b>, <b>title.keys</b> und die Firmware als <b>.zip</b> hochladen (oder in den RomM-Ordner <b>bios/switch</b> legen und neu scannen).', items: [{ label: 'OK', icon: 'check', action: () => App.closeMenu() }] });
+      return;
+    }
+    const list = st.files.map((f) => esc(f.name)).join(', ');
+    if (!confirmed && !(await App.confirm('Keys & Firmware installieren?', `Von RomM: ${list}<br>Werden in Eden eingespielt${st.installed ? ' (vorhandene Keys/Firmware werden ersetzt)' : ''}.`, 'Installieren'))) return;
+    App.toast('Lade Keys & Firmware von RomM …', 'info', 4000);
+    const off = api.onEdenSwitchProgress((p) => App.toast(p.text, 'info', 2500));
+    try {
+      const r = await api.edenInstallSwitchFiles();
+      App.toast(`✔ Eden: ${r.keys.length ? r.keys.join(' + ') : 'keine Keys'}${r.firmware ? ` · Firmware (${r.firmware} Dateien)` : ''} installiert`, 'ok', 8000);
+    } catch (e) { App.toast(rommErr(e), 'error', 9000); } finally { if (typeof off === 'function') off(); }
+  };
   /** Heimnetz nach RomM durchsuchen und Treffer zur Auswahl anbieten */
   App.rommSearch = async function () {
     App.menu({ title: 'RomM im Heimnetz suchen', text: '<div id="rommSearchBox">Suche RomM-Server in deinem Netzwerk … (bis zu ca. 20 Sekunden)</div>', items: [{ label: 'Abbrechen', icon: 'x', action: () => App.closeMenu() }] });
@@ -1683,6 +1701,13 @@
     try { App.os = (api.osInfo && (await api.osInfo())) || { os: false }; } catch { App.os = { os: false }; }
     if (api.onOsAskDesktop) api.onOsAskDesktop(() => App.osDesktop());
     // System-Update gefunden → fragen, ob gleich aktualisiert werden soll (danach Frage nach Neustart)
+    // Eden installiert, Keys fehlen, liegen aber auf RomM → mitinstallieren?
+    if (api.onEdenOfferSwitchFiles) api.onEdenOfferSwitchFiles(async (st) => {
+      if (App.running) return;
+      Sounds.play('open');
+      const list = st.files.map((f) => esc(f.name)).join(', ');
+      if (await App.confirm('Switch-Keys von RomM mitinstallieren?', `Eden ist installiert, aber ohne Keys startet kein Switch-Spiel. Auf deinem RomM liegen: ${list}.<br>Jetzt gleich in Eden einspielen?`, 'Installieren')) App.edenSwitchInstall(true);
+    });
     // Frisch eingerichtet und RomM im Heimnetz gefunden → anbieten
     if (api.onRommFound) api.onRommFound((found) => {
       if (App.running || App.modalStack.length || (App.cfg.romm && App.cfg.romm.url)) return;

@@ -1525,7 +1525,55 @@ const emuManager = new EmuManager({
   fetch: (u, o) => net.fetch(u, o),
   trace: (m) => debug.info('emulatoren', m)
 });
-emuManager.on('progress', (p) => send('emumgr:progress', p));
+emuManager.on('progress', (p) => {
+  send('emumgr:progress', p);
+  // Eden fertig installiert/aktualisiert → fehlen Keys, und liegen sie auf RomM? Dann anbieten
+  if (p.done && p.id === 'eden') setTimeout(() => offerSwitchFiles().catch((err) => debug.warn('eden', `Keys/Firmware: ${err.message}`)), 1500);
+});
+// ---------- Switch: Keys & Firmware von RomM für Eden ----------
+function edenExe() {
+  const inst = ((cfg().emuManager || {}).installed || {}).eden;
+  if (inst && inst.exe) return inst.exe;
+  const ec = require('./eden-config');
+  const e = (cfg().emulators || []).find((x) => ec.isEden(x));
+  return e ? e.exe : '';
+}
+const switchSystem = () => cfg().systems.find((x) => x.id === 'switch') || { id: 'switch', name: 'Nintendo Switch' };
+/** Was liegt auf RomM? → { connected, files: [{ id, name, size }], hasKeys } */
+async function switchFilesOnRomm() {
+  if (!romm.enabled()) return { connected: false, files: [] };
+  const ec = require('./eden-config');
+  const files = (await romm.firmware(switchSystem())).filter((f) => ec.switchFileKind(f.name));
+  return { connected: true, files, hasKeys: files.some((f) => ec.switchFileKind(f.name) === 'keys'), installed: !!edenExe() && ec.hasKeys(edenExe()) };
+}
+async function offerSwitchFiles() {
+  const exe = edenExe();
+  const ec = require('./eden-config');
+  if (!exe || ec.hasKeys(exe) || !romm.enabled()) return; // ohne RomM: Eden einfach ohne Keys
+  const st = await switchFilesOnRomm();
+  if (st.files.length) send('eden:offerSwitchFiles', st);
+}
+ipcMain.handle('eden:switchFiles', () => switchFilesOnRomm());
+ipcMain.handle('eden:installSwitchFiles', async () => {
+  const exe = edenExe();
+  if (!exe) throw new Error('Eden ist noch nicht installiert (Einstellungen → Emulatoren → Laden & Updates)');
+  const ec = require('./eden-config');
+  const st = await switchFilesOnRomm();
+  if (!st.connected) throw new Error('Nicht mit RomM verbunden');
+  if (!st.files.length) throw new Error('Auf RomM liegen für die Switch keine Keys/Firmware (RomM → Nintendo Switch → Firmware)');
+  const tmp = fs.mkdtempSync(path.join(require('os').tmpdir(), 'ags-switch-'));
+  try {
+    const got = [];
+    for (const f of st.files) {
+      send('eden:switchProgress', { text: `Lade ${f.name} …` });
+      got.push({ name: f.name, file: await romm.downloadFirmware(f, tmp) });
+    }
+    send('eden:switchProgress', { text: 'Installiere in Eden …' });
+    const res = await ec.installSwitchFiles(exe, got, require('./romm').extractZip);
+    debug.info('eden', `Von RomM installiert: Keys ${res.keys.join(', ') || '–'}, Firmware ${res.firmware} Dateien → ${res.dir}`);
+    return res;
+  } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+});
 ipcMain.handle('emumgr:list', (_e, opts) => emuManager.list(opts || {}));
 ipcMain.handle('emumgr:install', (_e, id) => emuManager.install(id));
 ipcMain.handle('emumgr:remove', (_e, id) => emuManager.remove(id));

@@ -657,7 +657,8 @@
         const rows = [
           group('Emulatoren', App.os && App.os.os ? 'Flathub und Release-Seiten – per Knopfdruck' : 'Release-Seiten (GitHub, Forgejo …) – per Knopfdruck'),
           { ...toggle('Automatisch aktualisieren', M, 'autoUpdate', 'Installierte Emulatoren täglich auf neue Versionen prüfen und aktualisieren (nicht während eines Spiels)'), get: () => M().autoUpdate !== false },
-          button('Nach Updates suchen', () => loadEmuList(true))
+          button('Nach Updates suchen', () => loadEmuList(true)),
+          ...(C().romm && C().romm.enabled && C().romm.url ? [button('🔑 Switch-Keys & Firmware von RomM installieren', () => App.edenSwitchInstall())] : [])
         ];
         if (!list) rows.push({ type: 'info', label: 'Lade Liste …', desc: 'Prüft installierte Versionen und die neuesten Releases', get: () => '' });
         else {
@@ -753,6 +754,7 @@
           { ...toggle('RomM verwenden', R, 'enabled', 'Spiele vom Server auf den Konsolen-Seiten, Empfehlungen und Herunterladen'), rescan: false },
           button('🔍 RomM im Heimnetz suchen', () => App.rommSearch()),
           button('📱 Per QR-Code anmelden (ohne Passwort)', async () => { await App.save({ immediate: true }); App.rommConnect(R().url); }),
+          button('🔑 Switch-Keys & Firmware für Eden installieren', () => App.edenSwitchInstall()),
           text('Server-Adresse', R, 'url', 'z.B. http://192.168.1.20:8080 – so, wie du RomM im Browser öffnest'),
           text('Adresse für unterwegs (optional)', R, 'remoteUrl', 'z.B. über Tailscale: http://romm-server:8080 – wird automatisch genommen, wenn die Heimadresse nicht erreichbar ist'),
           text('Client-Token', R, 'token', 'Wird beim Anmelden per QR-Code automatisch eingetragen. Von Hand: RomM → Profil → Client-Tokens (rmm_…)', { secret: true }),

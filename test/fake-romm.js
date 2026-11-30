@@ -75,6 +75,24 @@ function start({ token = 'rmm_test', port = 0 } = {}) {
       const limit = Number(u.searchParams.get('limit') || 50); const offset = Number(u.searchParams.get('offset') || 0);
       return json({ items: items.slice(offset, offset + limit), total: items.length, limit, offset });
     }
+    // Firmware-Bereich (Switch: Keys + Firmware-ZIP)
+    const fwFiles = [
+      { id: 501, platform_id: 3, file_name: 'prod.keys', body: Buffer.from('header_key = 00\n') },
+      { id: 502, platform_id: 3, file_name: 'title.keys', body: Buffer.from('0100 = 11\n') },
+      { id: 503, platform_id: 3, file_name: 'Firmware 19.0.1.zip', body: require('./fake-zip')([['Firmware/aaa.nca', 'NCA1'], ['Firmware/bbb.cnmt.nca', 'NCA2']]) },
+      { id: 504, platform_id: 3, file_name: 'liesmich.txt', body: Buffer.from('x') }
+    ];
+    if (u.pathname === '/api/firmware') {
+      const pid = Number(u.searchParams.get('platform_id'));
+      return json(fwFiles.filter((f) => !pid || f.platform_id === pid).map((f) => ({ id: f.id, platform_id: f.platform_id, file_name: f.file_name, file_size_bytes: f.body.length, missing_from_fs: false })));
+    }
+    const fwm = u.pathname.match(/^\/api\/firmware\/(\d+)\/content\/(.+)$/);
+    if (fwm) {
+      const f = fwFiles.find((x) => x.id === Number(fwm[1]));
+      if (!f) return json({}, 404);
+      res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': f.body.length });
+      return res.end(f.body);
+    }
     if (u.pathname === '/api/recommendations') {
       return json(roms.map((r) => ({ rom: r, score: 0.9, reasons: [], seed_rom_id: 11, seed_rom_name: 'Super Mario World' })));
     }
