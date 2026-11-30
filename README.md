@@ -9,6 +9,11 @@ Alle Spiele (Steam, Epic, GOG, eigene) und Emulator-Spiele in einer modernen Obe
 > **Neu: AleGamestation OS** – ein Linux-Betriebssystem, das direkt in AleGamestation bootet (wie eine Konsole),
 > für AMD/Intel/NVIDIA. Linux-Desktop per Menü oder Strg+Alt+D. Anleitung: [os/README.md](os/README.md).
 > Außerdem gibt es AleGamestation als Linux-App (AppImage) in jedem Release.
+>
+> **Universal-Installer (Windows):** `AleGamestation-Installer-<version>.exe` aus dem Release starten. Er fragt bei GitHub
+> alle Versionen ab (neueste vorausgewählt) und installiert die Windows-App oder erstellt einen AleGamestation-OS-USB-Stick
+> – zum Mitnehmen (System läuft vom Stick) oder zum Installieren auf eine Festplatte. Alles wird automatisch geladen,
+> geprüft, zusammengesetzt und auf den Stick geschrieben.
 
 ## Funktionen
 

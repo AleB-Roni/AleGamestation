@@ -991,3 +991,77 @@ test('RomM: Updates/DLC erkennen, dem Spiel zuordnen, gezielt mitladen und in Ed
     assert.match(fs.readFileSync(ini, 'utf8'), /\[UI\]\nPaths\\external_content_dirs\\1\\path=.*\/switch\/updates\nPaths\\external_content_dirs\\size=1/);
   } finally { fake.close(); }
 });
+
+test('Universal-Installer: Versionen von GitHub, USB-Abbild laden (mit Fortsetzen), prüfen, zusammensetzen, entpacken, schreiben', async () => {
+  const http = require('http');
+  const zlib = require('zlib');
+  const crypto = require('crypto');
+  const { OsStick, parseReleases } = require('../src/main/os-stick');
+  // Abbild (zufällig, nicht durch 4096 teilbar) → gzip → in 3 Teile
+  const img = crypto.randomBytes(3 * 1024 * 1024 + 1234);
+  const gz = zlib.gzipSync(img);
+  const cut = [0, Math.floor(gz.length / 3), Math.floor((2 * gz.length) / 3), gz.length];
+  const parts = [0, 1, 2].map((i) => gz.subarray(cut[i], cut[i + 1]));
+  const sha = crypto.createHash('sha256').update(gz).digest('hex');
+  const files = {};
+  parts.forEach((p, i) => { files[`AleGamestation-OS-USB-1.22.0.img.gz.part0${i}`] = p; });
+  files['AleGamestation-OS-USB-1.22.0.img.gz.sha256'] = Buffer.from(`${sha}  AleGamestation-OS-USB-1.22.0.img.gz\n`);
+  files['AleGamestation-Setup-1.22.0.exe'] = Buffer.from('MZ-setup');
+  let ranges = 0;
+  const srv = http.createServer((req, res) => {
+    const u = new URL(req.url, 'http://x');
+    if (u.pathname === '/repos/AleB-Roni/AleGamestation/releases') {
+      const base = `http://127.0.0.1:${srv.address().port}/dl/`;
+      const asset = (name) => ({ name, size: files[name] ? files[name].length : 10, browser_download_url: base + name });
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify([
+        { tag_name: 'v1.21.2', published_at: '2026-11-25', assets: [asset('AleGamestation-Setup-1.21.2.exe'), asset('AleGamestation-OS-USB-1.21.2.img.xz.part00')] },
+        { tag_name: 'v1.22.0', published_at: '2026-12-01', assets: Object.keys(files).map(asset).concat([asset('AleGamestation-OS-NVIDIA-Installer-1.22.0.iso')]) },
+        { tag_name: 'v0.9.0', draft: true, assets: [asset('AleGamestation-Setup-0.9.0.exe')] }
+      ]));
+    }
+    const name = decodeURIComponent(u.pathname.replace('/dl/', ''));
+    const body = files[name];
+    if (!body) { res.writeHead(404); return res.end(); }
+    const m = String(req.headers.range || '').match(/bytes=(\d+)-/);
+    if (m) { ranges++; const from = Number(m[1]); res.writeHead(206, { 'Content-Length': body.length - from }); return res.end(body.subarray(from)); }
+    res.writeHead(200, { 'Content-Length': body.length });
+    res.end(body);
+  });
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ags-stick-'));
+  try {
+    const stick = new OsStick({ cacheDir: path.join(dir, 'cache'), github: `http://127.0.0.1:${srv.address().port}`, execPath: process.execPath });
+    const rels = await stick.releases();
+    assert.deepStrictEqual(rels.map((r) => r.version), ['1.22.0', '1.21.2']);
+    assert.ok(rels[0].win && rels[0].usb.amd && rels[0].iso.nvidia && !rels[0].usb.nvidia);
+    assert.strictEqual(rels[0].usb.amd.parts.length, 3);
+    assert.ok(!rels[1].usb.amd, 'altes .xz-Format wird nicht angeboten');
+    assert.deepStrictEqual(parseReleases([]), []);
+    // Ersten Teil halb vorladen → muss per Range fortgesetzt werden
+    fs.mkdirSync(path.join(dir, 'cache', '1.22.0'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'cache', '1.22.0', 'AleGamestation-OS-USB-1.22.0.img.gz.part00'), parts[0].subarray(0, 100));
+    const phases = new Set();
+    stick.on('progress', (p) => phases.add(p.phase));
+    const target = path.join(dir, 'stick.img');
+    const r = await stick.run({ kind: 'usb', variant: 'amd', target });
+    assert.strictEqual(r.version, '1.22.0');
+    assert.ok(ranges >= 1, 'Download fortgesetzt');
+    const out = fs.readFileSync(target);
+    assert.strictEqual(out.length % 4096, 0, 'auf Sektoren aufgefüllt');
+    assert.ok(out.subarray(0, img.length).equals(img), 'Abbild identisch');
+    assert.ok(out.subarray(img.length).every((b) => b === 0));
+    assert.ok(phases.has('download') && phases.has('verify'));
+    // Windows-App einer bestimmten Version (nur laden, im Test nicht starten)
+    const w = await stick.run({ kind: 'win', version: '1.22.0', target: 'nur-test' });
+    assert.strictEqual(fs.readFileSync(w.file, 'utf8'), 'MZ-setup');
+    await assert.rejects(stick.run({ kind: 'usb', variant: 'nvidia', target }), /gibt es das nicht/);
+    // Beschädigter Download wird erkannt und gelöscht
+    files['AleGamestation-OS-USB-1.22.0.img.gz.sha256'] = Buffer.from('00'.repeat(32) + '  x\n');
+    fs.rmSync(path.join(dir, 'cache'), { recursive: true, force: true });
+    await assert.rejects(stick.run({ kind: 'usb', variant: 'amd', target }), /Prüfsumme/);
+  } finally {
+    srv.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

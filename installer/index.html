@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'">
+<title>AleGamestation Installer</title>
+<link rel="stylesheet" href="installer.css">
+</head>
+<body>
+<div class="orb a"></div><div class="orb b"></div>
+<main>
+  <header>
+    <img src="../build/icon.png" alt="" class="logo">
+    <div>
+      <h1>AleGamestation Installer</h1>
+      <p class="sub">Installiert jede Version von AleGamestation – direkt von GitHub.</p>
+    </div>
+  </header>
+
+  <!-- Auswahl -->
+  <section id="viewChoose" class="hidden">
+    <div class="row">
+      <label for="version">Version</label>
+      <select id="version"></select>
+      <button id="reload" class="ghost" title="Versionen neu laden">↻</button>
+    </div>
+
+    <h2>Was möchtest du installieren?</h2>
+    <div class="cards" id="kinds">
+      <button class="card" data-kind="win">
+        <span class="ico">🖥️</span>
+        <b>AleGamestation für Windows</b>
+        <small>Die Desktop-App auf diesem PC installieren oder aktualisieren.</small>
+        <em class="note"></em>
+      </button>
+      <button class="card" data-kind="usb">
+        <span class="ico">🔌</span>
+        <b>USB-Stick zum Mitnehmen</b>
+        <small>AleGamestation OS läuft direkt vom Stick – an jedem PC, ohne Installation.</small>
+        <em class="note"></em>
+      </button>
+      <button class="card" data-kind="iso">
+        <span class="ico">💽</span>
+        <b>Installations-Stick</b>
+        <small>Stick zum Installieren von AleGamestation OS auf die Festplatte eines PCs.</small>
+        <em class="note"></em>
+      </button>
+    </div>
+
+    <div id="stickOpts" class="hidden">
+      <h2>Für welche Grafik?</h2>
+      <div class="seg" id="variants">
+        <button data-variant="amd">AMD / Intel <small>(z. B. Ryzen mit Grafik, Laptops)</small></button>
+        <button data-variant="nvidia">NVIDIA <small>(Rechner mit NVIDIA-Grafikkarte)</small></button>
+      </div>
+      <div class="row between">
+        <h2>Auf welchen USB-Stick?</h2>
+        <button id="refreshDisks" class="ghost">↻ Sticks neu suchen</button>
+      </div>
+      <div id="disks" class="disks"></div>
+    </div>
+
+    <div class="summary" id="summary"></div>
+    <div class="actions">
+      <button id="go" class="primary" disabled>Weiter</button>
+    </div>
+  </section>
+
+  <!-- Fortschritt -->
+  <section id="viewProgress" class="hidden">
+    <h2 id="progTitle">Wird installiert …</h2>
+    <div class="bar"><i id="progBar"></i></div>
+    <p id="progText" class="ptext"></p>
+    <p id="progHint" class="hint"></p>
+    <div class="actions"><button id="cancel" class="ghost">Abbrechen</button></div>
+  </section>
+
+  <!-- Fertig / Fehler -->
+  <section id="viewDone" class="hidden">
+    <h2 id="doneTitle"></h2>
+    <div id="doneText" class="donetext"></div>
+    <div class="actions">
+      <button id="clean" class="ghost hidden"></button>
+      <button id="again" class="primary">Zurück zur Auswahl</button>
+    </div>
+  </section>
+
+  <section id="viewLoading">
+    <p class="ptext" id="loadText">Frage bei GitHub nach den neuesten Versionen …</p>
+  </section>
+</main>
+<script src="installer.js"></script>
+</body>
+</html>

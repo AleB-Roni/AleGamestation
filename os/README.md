@@ -44,15 +44,23 @@ Stick an einen beliebigen PC, starte davon, spiel. Spielstände, ROMs und Einste
 **Du brauchst:** einen USB-3-Stick (oder eine USB-SSD) mit **mindestens 32 GB**, besser 64 GB oder mehr für ROMs.
 Schnelle Sticks bzw. eine USB-SSD machen einen großen Unterschied. Alles auf dem Stick wird gelöscht.
 
-1. Aus dem neuesten [Release](https://github.com/AleB-Roni/AleGamestation/releases/latest) **alle Teile** herunterladen:
-   - AMD/Intel: `AleGamestation-OS-USB-<version>.img.xz.part00`, `.part01`, … 
-   - NVIDIA: `AleGamestation-OS-NVIDIA-USB-<version>.img.xz.part00`, `.part01`, …
+**Am einfachsten mit dem Universal-Installer (Windows):** `AleGamestation-Installer-<version>.exe` aus dem neuesten
+[Release](https://github.com/AleB-Roni/AleGamestation/releases/latest) starten → „USB-Stick zum Mitnehmen“ → Grafik
+(AMD/Intel oder NVIDIA) und Stick wählen. Er lädt alles, prüft es, setzt die Teile zusammen und schreibt den Stick
+(Windows fragt einmal nach Administratorrechten). Er kann auch die Windows-App installieren oder einen
+Installations-Stick erstellen – jeweils in der neuesten oder einer älteren Version.
+
+**Von Hand:**
+
+1. Aus dem Release **alle Teile** herunterladen:
+   - AMD/Intel: `AleGamestation-OS-USB-<version>.img.gz.part00`, `.part01`, …
+   - NVIDIA: `AleGamestation-OS-NVIDIA-USB-<version>.img.gz.part00`, `.part01`, …
    - dazu `zusammenfuegen.bat` (nur Windows)
 2. Die Teile zusammensetzen (GitHub erlaubt nur 2 GB pro Datei):
-   - **Windows:** `zusammenfuegen.bat` in denselben Ordner legen und doppelklicken. Es entsteht `…-USB-<version>.img.xz`.
-   - **Linux/macOS:** `cat AleGamestation-OS-USB-<version>.img.xz.part* > AleGamestation-OS-USB-<version>.img.xz`
-3. Die `.img.xz` mit [Rufus](https://rufus.ie) oder [balenaEtcher](https://etcher.balena.io) auf den Stick schreiben
-   (nicht entpacken, beide Programme können `.img.xz` direkt). **Ventoy geht hier nicht**, Ventoy startet nur ISOs.
+   - **Windows:** `zusammenfuegen.bat` in denselben Ordner legen und doppelklicken. Es entsteht `…-USB-<version>.img.gz`.
+   - **Linux/macOS:** `cat AleGamestation-OS-USB-<version>.img.gz.part* > AleGamestation-OS-USB-<version>.img.gz`
+3. Die `.img.gz` mit [Rufus](https://rufus.ie) oder [balenaEtcher](https://etcher.balena.io) auf den Stick schreiben
+   (nicht entpacken, beide Programme können `.img.gz` direkt). **Ventoy geht hier nicht**, Ventoy startet nur ISOs.
 4. Am Ziel-PC vom Stick starten (Boot-Menü meist mit **F12**, **F11**, **F8** oder **Esc**). **Secure Boot im BIOS ausschalten**.
 5. Beim ersten Start vergrößert sich das System auf den ganzen Stick, stellt Deutsch ein und meldet den Benutzer
    **`spieler`** (Passwort **`alegamestation`**) automatisch an. Danach richtet es wie gewohnt die Emulatoren ein
@@ -130,6 +138,7 @@ os/
     build-iso.sh                      Fedora-netinst-ISO + Kickstart → Installer-ISO (mkksiso)
   usb/
     zusammenfuegen.bat                setzt die Release-Teile unter Windows wieder zusammen
+installer/                          Universal-Installer (Windows): Windows-App, USB-Stick, Installations-Stick, jede Version
 ```
 
 Gebaut wird automatisch im Release-Workflow (`build-linux` → `build-os` → `build-iso` und `build-usb`), für beide Varianten.

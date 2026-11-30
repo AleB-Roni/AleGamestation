@@ -1,0 +1,36 @@
+{
+  "appId": "de.alegamestation.installer",
+  "productName": "AleGamestation Installer",
+  "extraMetadata": {
+    "main": "installer/main.js",
+    "productName": "AleGamestation Installer"
+  },
+  "files": [
+    "build/icon.png",
+    "licenses/**/*",
+    "package.json",
+    "installer/**/*",
+    "!installer/electron-builder.json",
+    "src/main/os-stick.js",
+    "src/main/os-stick-writer.js"
+  ],
+  "asarUnpack": [
+    "src/main/os-stick-writer.js"
+  ],
+  "directories": {
+    "buildResources": "build",
+    "output": "dist"
+  },
+  "win": {
+    "icon": "build/icon.png",
+    "target": [
+      {
+        "target": "portable",
+        "arch": [
+          "x64"
+        ]
+      }
+    ],
+    "artifactName": "AleGamestation-Installer-${version}.${ext}"
+  }
+}
