@@ -1277,6 +1277,7 @@ function toggleScreenKeyboard() {
   if (screenKeyboard.isVisible()) hideScreenKeyboard(); else showScreenKeyboard();
   return screenKeyboard.isVisible();
 }
+ipcMain.handle('kbd:show', () => { showScreenKeyboard(); return true; });
 ipcMain.handle('kbd:key', (_e, k = {}) => {
   if (k.close) { hideScreenKeyboard(); return true; }
   if (k.text) for (const ch of String(k.text)) nativeHelper.send(`u ${ch.codePointAt(0)}`);
@@ -1355,6 +1356,21 @@ ipcMain.handle('romm:pairStart', async (_e, url) => {
   }).catch((err) => { if (!abort.signal.aborted) send('romm:paired', { ok: false, error: err.message }); })
     .finally(() => { if (rommPair && rommPair.abort === abort) rommPair = null; });
   return { userCode: p.userCode, link: p.link, qr: p.qr, expiresIn: p.expiresIn, url: p.base };
+});
+// Eingetippte Adresse prüfen: „romm.aleserver.de“ → https://… oder http://…, Ports wie eingegeben
+ipcMain.handle('romm:probe', async (_e, input) => {
+  let t = String(input || '').trim().replace(/\/+$/, '').replace(/\/api$/, '');
+  if (!t) throw new Error('Bitte eine Adresse eingeben');
+  const cands = /^https?:\/\//i.test(t) ? [t] : [`https://${t}`, `http://${t}`];
+  for (const u of cands) {
+    const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 5000);
+    try {
+      const res = await rommFetch(u + '/api/heartbeat', { signal: ctl.signal, headers: { Accept: 'application/json' } });
+      const j = res.ok ? await res.json().catch(() => null) : null;
+      if (j && j.SYSTEM && j.SYSTEM.VERSION) return { url: u, version: String(j.SYSTEM.VERSION) };
+    } catch { /* nächste Variante */ } finally { clearTimeout(to); }
+  }
+  throw new Error(`Unter „${t}“ antwortet kein RomM – Adresse prüfen (so, wie du RomM im Browser öffnest)`);
 });
 ipcMain.handle('romm:pairCancel', () => { if (rommPair) { rommPair.abort.abort(); rommPair = null; } return true; });
 ipcMain.handle('romm:discoverDismiss', () => { const c = cfg(); c.romm = { ...(c.romm || {}), discoverDismissed: true }; store.save(c); send('config:changed', store.get()); return true; });

@@ -274,6 +274,8 @@
   const SECTIONS = [
     {
       id: 'general', title: 'Allgemein', rows: () => [
+        group('Einrichtung'),
+        button('🧭 Einrichtungsassistent starten', () => App.wizard && App.wizard(), { desc: 'Controller, Emulatoren, RomM-Server und Switch-Keys in ein paar Schritten' }),
         group('Start'),
         toggle('Mit Windows starten', () => C().general, 'autostartWithWindows', 'Konsolenmodus startet automatisch nach der Anmeldung'),
         { ...select('Beim Start', () => C().general, 'startMode', [

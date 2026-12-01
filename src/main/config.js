@@ -11,6 +11,8 @@ const DEFAULT_CONFIG = {
 
   general: {
     language: 'de',
+    // Einrichtungsassistent: 'pending' = beim nächsten Start zeigen (frische Installation), 'done' = erledigt
+    wizard: '',
     startFullscreen: true,
     // Beim Start: "ask" (fragen: Fernseher oder am PC), "tv" (immer Konsolenmodus), "pc" (immer am PC, nichts umstellen)
     startMode: 'ask',
@@ -363,7 +365,8 @@ class ConfigStore {
       }
     }
     this.data = mergeDefaults(DEFAULT_CONFIG, user);
-    if (!user) this.save();
+    // Frisch installiert → Einrichtungsassistent beim ersten Start
+    if (!user) { this.data.general.wizard = 'pending'; this.save(); }
     return this.data;
   }
 
