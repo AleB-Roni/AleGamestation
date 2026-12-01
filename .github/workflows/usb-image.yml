@@ -6,7 +6,17 @@ name: USB-Stick-Abbild
 # Größer als 2 GB → komprimiert (gzip: entpackt der Universal-Installer ohne Zusatzprogramm, Rufus/Etcher lesen es direkt) und in Teile zerlegt (GitHub erlaubt max. 2 GB pro Datei).
 on:
   workflow_call:
+    inputs:
+      tag:
+        description: 'Welche Version des System-Abbilds (Standard: stable)'
+        type: string
+        default: stable
   workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Welche Version des System-Abbilds (Standard: stable)'
+        type: string
+        default: stable
 
 permissions:
   contents: write
@@ -35,10 +45,10 @@ jobs:
 
       - name: System-Abbild laden
         run: |
-          sudo podman pull "ghcr.io/aleb-roni/${{ matrix.image }}:stable"
+          sudo podman pull "ghcr.io/aleb-roni/${{ matrix.image }}:${{ inputs.tag || 'stable' }}"
           # Stick-Einrichtung (Partition vergrößern, Benutzer, Deutsch) immer in der Fassung aus dem Repo –
           # so wirken Änderungen daran sofort, ohne das ganze System-Abbild neu zu bauen. Updates kommen danach von :stable.
-          printf '%s\n' "FROM ghcr.io/aleb-roni/${{ matrix.image }}:stable" \
+          printf '%s\n' "FROM ghcr.io/aleb-roni/${{ matrix.image }}:${{ inputs.tag || 'stable' }}" \
             "COPY os/system_files/usr/libexec/alegamestation-usb-setup /usr/libexec/alegamestation-usb-setup" \
             "COPY os/system_files/usr/lib/systemd/system/alegamestation-usb-setup.service /usr/lib/systemd/system/alegamestation-usb-setup.service" \
             "COPY os/system_files/usr/libexec/alegamestation-usb-tune os/system_files/usr/libexec/alegamestation-usb-preload /usr/libexec/" \

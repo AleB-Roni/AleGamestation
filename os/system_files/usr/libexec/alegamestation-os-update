@@ -14,20 +14,31 @@ flock -n 9 || { say "Es läuft bereits ein System-Update"; exit 3; }
 
 staged() { rpm-ostree status --json 2>/dev/null | grep -q '"staged" *: *true'; }
 
-# Ohne bootc (älteres rpm-ostree-System): einfacher Weg ohne Fortschritt
-if ! command -v bootc >/dev/null; then
-  [ "${1:-}" = "--check" ] && { rpm-ostree upgrade --check >/dev/null 2>&1 && echo '{"type":"AgsCheck","update":true}' || echo '{"type":"AgsCheck","update":false}'; exit 0; }
-  say "Suche nach System-Updates …"
-  OUT="$(rpm-ostree upgrade 2>&1)"; rc=$?
-  say "$OUT"
-  [ "$rc" = 0 ] || { say "System-Update fehlgeschlagen (Code $rc)"; exit "$rc"; }
+# rpm-ostree-Weg (ohne Fortschritt in Prozent): ohne bootc, oder wenn bootc ablehnt – z.B. weil Bazzite beim
+# ersten Start per rpm-ostree Kernel-Parameter gesetzt hat (dann verweigert „bootc upgrade“ mit Code 1)
+rpmostree_update() {
+  if [ "${1:-}" = "--check" ]; then
+    rpm-ostree upgrade --check >/dev/null 2>&1; rc=$?
+    if [ "$rc" = 0 ]; then echo '{"type":"AgsCheck","update":true}'; else echo '{"type":"AgsCheck","update":false}'; fi
+    exit 0
+  fi
+  say "Suche nach System-Updates (rpm-ostree) …"
+  rpm-ostree upgrade 2>&1 | while IFS= read -r l; do say "$l"; done; rc=${PIPESTATUS[0]}
+  [ "$rc" = 0 ] || { say "System-Update fehlgeschlagen (rpm-ostree, Code $rc)"; exit "$rc"; }
   if staged; then say "System-Update geladen – aktiv nach dem Neustart"; echo UPDATE_STAGED; else say "System ist aktuell"; echo UPDATE_NONE; fi
   exit 0
-fi
+}
+
+command -v bootc >/dev/null || rpmostree_update "${1:-}"
 
 say "Suche nach System-Updates …"
 check="$(bootc upgrade --check 2>&1)"; rc=$?
-if [ "$rc" -ne 0 ]; then say "$check"; exit 1; fi
+if [ "$rc" -ne 0 ]; then
+  say "bootc: $(echo "$check" | tail -1)"
+  command -v rpm-ostree >/dev/null && rpmostree_update "${1:-}"
+  say "System-Update fehlgeschlagen: $(echo "$check" | tail -1)"
+  exit 1
+fi
 nochange() { echo "$check" | grep -qiE 'no changes|no update available'; }
 # Nur prüfen (automatische Suche der App)
 if [ "${1:-}" = "--check" ]; then
@@ -47,6 +58,10 @@ if bootc upgrade --progress-fd 3 --help >/dev/null 2>&1; then
 else
   bootc upgrade 1>&2; rc=$?
 fi
-[ "$rc" -eq 0 ] || { say "System-Update fehlgeschlagen (Code $rc)"; exit "$rc"; }
+if [ "$rc" -ne 0 ]; then
+  say "bootc upgrade fehlgeschlagen (Code $rc) – versuche rpm-ostree"
+  command -v rpm-ostree >/dev/null && rpmostree_update
+  say "System-Update fehlgeschlagen (Code $rc)"; exit "$rc"
+fi
 say "System-Update geladen – aktiv nach dem Neustart"
 echo UPDATE_STAGED

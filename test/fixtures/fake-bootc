@@ -1,5 +1,8 @@
 #!/usr/bin/bash
 # Nachgebautes bootc für Tests: FAKE_BOOTC_MODE=current | update
+if [ "${FAKE_BOOTC_MODE:-}" = refuse ] && [ "$1" = upgrade ]; then
+  echo "error: Upgrading: Deployment contains local rpm-ostree modifications; cannot upgrade via bootc" >&2; exit 1
+fi
 if [ "$1" = upgrade ] && [ "${2:-}" = --check ]; then
   [ "${FAKE_BOOTC_MODE:-update}" = current ] && echo "No changes in: ostree-unverified-registry:ghcr.io/aleb-roni/alegamestation-os:stable" || echo "Update available for: ostree-unverified-registry:ghcr.io/aleb-roni/alegamestation-os:stable"
   exit 0

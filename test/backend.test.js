@@ -944,6 +944,16 @@ test('AleGamestation OS: System-Update zeigt Fortschritt (bootc --progress-fd) u
   assert.match(events[1].text, /Importiere: Layer 21 \(20\/40\)/);
   assert.strictEqual(r.stdout.trim().split('\n').pop(), 'UPDATE_STAGED');
   assert.match(r.stderr, /aktiv nach dem Neustart/);
+  // bootc lehnt ab (z.B. nach rpm-ostree-Kernel-Parametern) → rpm-ostree übernimmt
+  fs.copyFileSync(path.join(__dirname, 'fixtures', 'fake-rpm-ostree'), path.join(bin, 'rpm-ostree'));
+  fs.chmodSync(path.join(bin, 'rpm-ostree'), 0o755);
+  const env2 = { ...env('refuse'), FAKE_RPMOSTREE_STAGED: path.join(bin, 'staged') };
+  assert.deepStrictEqual(parseBootcProgress(spawnSync('bash', [script, '--check'], { encoding: 'utf8', env: env2 }).stdout.trim()), { check: true, update: true });
+  r = spawnSync('bash', [script], { encoding: 'utf8', env: env2 });
+  assert.strictEqual(r.status, 0, r.stderr);
+  assert.match(r.stderr, /bootc: error: Upgrading: Deployment contains local rpm-ostree modifications/);
+  assert.match(r.stderr, /Staging deployment/);
+  assert.strictEqual(r.stdout.trim().split('\n').pop(), 'UPDATE_STAGED');
 });
 
 test('RomM: Updates/DLC erkennen, dem Spiel zuordnen, gezielt mitladen und in Eden eintragen', async () => {
@@ -1207,4 +1217,67 @@ test('Linux-Bluetooth: Controller suchen, anzeigen (Controller zuerst, unbenannt
     assert.deepStrictEqual(st, ['searching', 'paired', 'done', 'end']);
     await assert.rejects(new BtLinux({ bin: '/nicht/da' }).scan(1), /Kein Bluetooth/);
   } finally { if (old === undefined) delete process.env.FAKE_BT_DIR; else process.env.FAKE_BT_DIR = old; fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('Linux-Controller über evdev: Xbox, PS3, Nintendo – Tasten im XInput-Format, Home-Taste, Steuerkreuz, Sticks', () => {
+  const { EvdevWatcher, parseDevices } = require('../src/main/evdev-watcher');
+  const { BUTTONS } = require('../src/main/gamepad-watcher');
+  const proc = `I: Bus=0003 Vendor=045e Product=028e Version=0114
+N: Name="Microsoft X-Box 360 pad"
+H: Handlers=event5 js0
+
+I: Bus=0005 Vendor=054c Product=0268 Version=8111
+N: Name="Sony PLAYSTATION(R)3 Controller"
+H: Handlers=event7 js1
+
+I: Bus=0005 Vendor=054c Product=0ce6 Version=8100
+N: Name="DualSense Wireless Controller"
+H: Handlers=event9 js2
+
+I: Bus=0005 Vendor=054c Product=0ce6 Version=8100
+N: Name="DualSense Wireless Controller Motion Sensors"
+H: Handlers=event10
+
+I: Bus=0005 Vendor=057e Product=2009 Version=8001
+N: Name="Nintendo Switch Pro Controller"
+H: Handlers=event11 js3
+
+I: Bus=0011 Vendor=0001 Product=0001 Version=ab41
+N: Name="AT Translated Set 2 keyboard"
+H: Handlers=sysrq kbd event0 leds`;
+  const devs = parseDevices(proc);
+  assert.deepStrictEqual(devs.map((d) => d.event), ['event5', 'event7', 'event9', 'event11']);
+  assert.strictEqual(devs[2].vendor, 0x054c);
+  const w = new EvdevWatcher();
+  const ev = (type, code, value) => { const b = Buffer.alloc(24); b.writeUInt16LE(type, 16); b.writeUInt16LE(code, 18); b.writeInt32LE(value, 20); return b; };
+  const got = [];
+  w.on('buttons', (x) => got.push(x.mask));
+  const states = [];
+  w.on('state', (x) => states.push(x));
+  // Xbox: Guide + A, Steuerkreuz als Hat, Stick ±32768, Trigger analog
+  const xbox = { event: 'event5', name: 'Microsoft X-Box 360 pad', mask: 0, abs: { 0: 0, 1: 0, 3: 0, 4: 0 }, model: 'signed', rest: Buffer.alloc(0) };
+  w.onData(xbox, Buffer.concat([ev(1, 0x13c, 1), ev(1, 0x130, 1), ev(0, 0, 0)]));
+  assert.strictEqual(got.pop(), BUTTONS.GUIDE | BUTTONS.A);
+  w.onData(xbox, Buffer.concat([ev(1, 0x13c, 0), ev(1, 0x130, 0), ev(3, 0x11, -1), ev(3, 0x02, 1023)]));
+  assert.strictEqual(got.pop(), BUTTONS.UP | BUTTONS.LT);
+  w.onData(xbox, Buffer.concat([ev(3, 0x00, 32767), ev(3, 0x01, -32768)]));
+  assert.deepStrictEqual(states.pop().axes.map((v) => Math.round(v)), [1, -1, 0, 0]);
+  // Ereignis über zwei Datenpakete verteilt
+  const split = ev(1, 0x131, 1);
+  w.onData(xbox, split.subarray(0, 10)); w.onData(xbox, split.subarray(10));
+  assert.ok(got.pop() & BUTTONS.B);
+  // PS3: PS-Taste, Steuerkreuz als Tasten, Sticks 0…255
+  const ps3 = { event: 'event7', name: 'Sony PLAYSTATION(R)3 Controller', mask: 0, abs: { 0: 128, 1: 128, 3: 128, 4: 128 }, model: 'auto', rest: Buffer.alloc(0) };
+  w.onData(ps3, Buffer.concat([ev(1, 0x13c, 1), ev(1, 0x221, 1), ev(1, 0x13b, 1)]));
+  assert.strictEqual(got.pop(), BUTTONS.GUIDE | BUTTONS.DOWN | BUTTONS.START);
+  w.onData(ps3, ev(3, 0x00, 255));
+  assert.strictEqual(Math.round(states.pop().axes[0]), 1);
+  // Nintendo: Home + B (unten) = A-Position
+  const nin = { event: 'event11', name: 'Nintendo Switch Pro Controller', mask: 0, abs: { 0: 0, 1: 0, 3: 0, 4: 0 }, model: 'signed', rest: Buffer.alloc(0) };
+  w.onData(nin, Buffer.concat([ev(1, 0x13c, 1), ev(1, 0x130, 1)]));
+  assert.strictEqual(got.pop(), BUTTONS.GUIDE | BUTTONS.A);
+  // Gerät weg → Taste los (-1)
+  w.devices.set('event5', { ...xbox, stream: { destroy() {} } });
+  w.drop('event5');
+  assert.strictEqual(got.pop(), -1);
 });

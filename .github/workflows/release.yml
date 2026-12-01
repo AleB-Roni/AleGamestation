@@ -26,6 +26,7 @@ jobs:
     outputs:
       iso: ${{ steps.c.outputs.iso }}
       usb: ${{ steps.c.outputs.usb }}
+      version: ${{ steps.c.outputs.version }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -33,6 +34,7 @@ jobs:
       - id: c
         run: |
           VER="$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' package.json | head -1)"
+          echo "version=$VER" >> "$GITHUB_OUTPUT"
           PREV="$(git tag --list 'v*' --sort=-v:refname | grep -vx "v$VER" | head -1)"
           echo "Letztes Release: ${PREV:-keins}"
           if [ "${{ inputs.full }}" = "true" ] || [ -z "$PREV" ]; then
@@ -217,9 +219,9 @@ jobs:
         run: |
           VER="$(node -p "require('./package.json').version")"
           echo "${{ secrets.GITHUB_TOKEN }}" | podman --root /mnt/containers login ghcr.io -u "${{ github.actor }}" --password-stdin
-          for t in stable latest "$VER"; do
-            podman --root /mnt/containers push "ghcr.io/aleb-roni/${{ matrix.image }}:$t"
-          done
+          # Nur unter der Versionsnummer – „stable“ (das holen die Geräte) setzt erst der Schritt „promote“,
+          # wenn das ganze Release fertig ist. So bekommt nie ein Gerät ein halb fertiges Release.
+          podman --root /mnt/containers push "ghcr.io/aleb-roni/${{ matrix.image }}:$VER"
 
   build-iso:
     needs: [changes, build-os]
@@ -263,3 +265,23 @@ jobs:
     needs: [changes, build-os]
     if: needs.changes.outputs.usb == 'true'
     uses: ./.github/workflows/usb-image.yml
+    with:
+      tag: ${{ needs.changes.outputs.version }}
+
+  # Erst ganz am Ende: neue Version für alle Geräte freigeben (stable/latest zeigen dann auf sie).
+  # Bis dahin holen „System aktualisieren“ und der Installer weiter die letzte vollständige Version.
+  promote:
+    needs: [changes, build-windows, build-linux, build-os, build-iso, build-usb]
+    if: ${{ !cancelled() && needs.build-os.result == 'success' && needs.build-windows.result == 'success' && needs.build-linux.result == 'success' && needs.build-iso.result != 'failure' && needs.build-usb.result != 'failure' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: stable/latest auf die neue Version setzen
+        run: |
+          VER="${{ needs.changes.outputs.version }}"
+          for img in alegamestation-os alegamestation-os-nvidia; do
+            for t in stable latest; do
+              skopeo copy --all --src-creds "${{ github.actor }}:${{ secrets.GITHUB_TOKEN }}" --dest-creds "${{ github.actor }}:${{ secrets.GITHUB_TOKEN }}" \
+                "docker://ghcr.io/aleb-roni/$img:$VER" "docker://ghcr.io/aleb-roni/$img:$t"
+            done
+            echo "✔ $img:$VER ist jetzt stable"
+          done

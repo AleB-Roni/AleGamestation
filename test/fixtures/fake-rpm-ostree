@@ -1,0 +1,7 @@
+#!/usr/bin/bash
+# Nachgebautes rpm-ostree für Tests
+case "$1 ${2:-}" in
+  "upgrade --check") exit 0 ;;
+  "upgrade ") echo "Pulling manifest: ostree-unverified-registry:ghcr.io/aleb-roni/alegamestation-os:stable"; echo "Staging deployment... done"; touch "$FAKE_RPMOSTREE_STAGED"; exit 0 ;;
+  "status --json") if [ -f "$FAKE_RPMOSTREE_STAGED" ]; then echo '{"deployments":[{"staged":true,"version":"1.21.8"}]}'; else echo '{"deployments":[]}'; fi ;;
+esac
