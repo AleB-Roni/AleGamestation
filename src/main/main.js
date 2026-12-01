@@ -909,6 +909,7 @@ function setOverlayKeys(on) {
 /** Ist ein Controller verbunden? (PlayStation per HID, Xbox per XInput unter Windows) */
 function controllerConnected() {
   if (psWatcher.devices && psWatcher.devices.size) return true;
+  if (typeof evWatcher !== 'undefined' && evWatcher.devices.size) return true;
   if (process.platform === 'win32' && watcher.state && [...watcher.state.values()].some((s) => s && s.seen)) return true;
   return false;
 }
@@ -1286,10 +1287,26 @@ ipcMain.handle('kbd:key', (_e, k = {}) => {
 });
 
 function startPlayStationWatcher() {
+  if (process.platform === 'linux') evWatcher.start();
   if (cfg().controller.playstationHid === false) return;
   psWatcher.start();
 }
 psWatcher.on('buttons', ({ id, mask }) => watcher._update('ps:' + id, mask));
+// Linux: alle übrigen Controller (Xbox, PS3, Nintendo, 8BitDo …) über evdev – Tastenkombinationen, Overlay und
+// Maussteuerung auch im Spiel. DualShock 4/DualSense übernimmt psWatcher (dort auch Touchpad), solange er aktiv ist.
+const { EvdevWatcher } = require('./evdev-watcher');
+const SONY_HID = new Set([0x0ce6, 0x0df2, 0x05c4, 0x09cc, 0x0ba0]);
+const evWatcher = new EvdevWatcher({ skip: (d) => d.vendor === 0x054c && SONY_HID.has(d.product) && cfg().controller.playstationHid !== false && !!psWatcher.HID });
+evWatcher.on('buttons', ({ id, mask }) => watcher._update('ev:' + id, mask));
+evWatcher.on('connection', (c) => { debug.info('controller', 'evdev', c); send('gamepad:connection', { ...c, source: 'evdev' }); });
+evWatcher.on('log', (m) => debug.warn('controller', m));
+evWatcher.on('state', (s) => {
+  mouseMode.update(s);
+  // Overlay/Bildschirmtastatur/Startauswahl haben im Spiel keinen Fokus → Controller direkt weitergeben (wie bei XInput)
+  if (chooserWin && !chooserWin.isDestroyed()) chooserWin.webContents.send('pad:state', { mask: s.mask, axes: s.axes });
+  if (overlay.isVisible()) overlay.send('pad:state', { mask: s.mask, axes: s.axes });
+  else if (screenKeyboard.isVisible()) screenKeyboard.send('pad:state', { mask: s.mask, axes: s.axes });
+});
 psWatcher.on('connection', (c) => send('gamepad:connection', { ...c, source: 'hid', count: psWatcher.devices.size }));
 
 // ---------- IPC ----------
@@ -1783,6 +1800,7 @@ ipcMain.handle('update:install', async () => {
   try { fs.writeFileSync(afterUpdateFile(), JSON.stringify({ mode: pcMode ? 'pc' : 'tv', from: app.getVersion(), at: Date.now() })); } catch { /* egal */ }
   watcher.stop();
   psWatcher.stop();
+  evWatcher.stop();
   await leaveConsoleMode();
   return updater.install();
 });
