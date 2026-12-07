@@ -64,7 +64,7 @@ function render() {
     let note = '';
     if (!has) note = k === 'win' ? 'In dieser Version nicht verfügbar' : 'Nicht in dieser Version – nur mit vorhandener Datei';
     else if (k === 'win') note = GB(r.win.size) + ' Download';
-    else note = Object.values(sr[k]).map((x) => GB(x.size)).filter((v, i, a) => a.indexOf(v) === i)[0] + ' Download' + (sr.version !== r.version ? ` · Abbild von ${sr.version}, aktualisiert sich danach` : '');
+    else note = Object.values(sr[k]).map((x) => GB(x.size)).filter((v, i, a) => a.indexOf(v) === i)[0] + ' Download' + (sr.version !== r.version ? ` · ${r.version} hat kein eigenes Abbild – nimmt das von ${sr.version}, danach automatisch auf dem neuesten Stand` : '');
     c.querySelector('.note').textContent = note;
   }
   if (st.kind === 'win' && !(r && r.win)) st.kind = '';
@@ -162,7 +162,8 @@ function done(r) {
   $('#clean').classList.add('hidden');
   if (!r.ok) {
     $('#doneTitle').innerHTML = '<span class="err">Das hat nicht geklappt</span>';
-    $('#doneText').innerHTML = `<p>${esc(r.error)}</p><p class="hint">Ein angefangener Download geht beim nächsten Versuch dort weiter.</p>`;
+    $('#doneText').innerHTML = `<p>${esc(r.error)}</p><p class="hint">Ein angefangener Download geht beim nächsten Versuch dort weiter.<br>
+      Ausführliches Protokoll (zum Mitschicken): <b style="user-select:all">%TEMP%\\AleGamestation-Installer-Protokoll.txt</b></p>`;
     return;
   }
   const res = r.result;

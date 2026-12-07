@@ -30,24 +30,49 @@ function report(o, force = false) {
 }
 const cancelled = () => !!job.cancel && fs.existsSync(job.cancel);
 
+/**
+ * PowerShell-Skript ausführen. Läuft unsichtbar ohne Konsole – deshalb nicht über die Konsolenausgabe, sondern:
+ * Skript als UTF-8-Datei (mit BOM, damit Windows PowerShell Umlaute richtig liest), Fehlermeldung als UTF-8-Datei.
+ */
 function ps(script) {
+  const os = require('os');
+  const path = require('path');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ags-ps-'));
+  const file = path.join(dir, 'run.ps1');
+  const errFile = path.join(dir, 'fehler.txt');
+  const wrapped = `$ErrorActionPreference = 'Stop'
+try {
+${script}
+} catch {
+  [IO.File]::WriteAllText('${errFile.replace(/'/g, "''")}', $_.Exception.Message, (New-Object System.Text.UTF8Encoding $false))
+  exit 1
+}`;
+  fs.writeFileSync(file, '\ufeff' + wrapped, 'utf8');
   try {
-    return execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', script],
-      { encoding: 'utf8', windowsHide: true, timeout: 120000, stdio: ['ignore', 'pipe', 'pipe'] });
+    return execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', file],
+      { encoding: 'utf8', windowsHide: true, timeout: 180000, stdio: ['ignore', 'pipe', 'pipe'] });
   } catch (err) {
-    // Die eigentliche PowerShell-Meldung steht in stderr, nicht in der ersten Zeile von err.message („Command failed: …“)
-    const lines = String(err.stderr || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean)
-      .filter((l) => !/^(At line|In Zeile|Bei |\+|CategoryInfo|FullyQualifiedErrorId|~)/.test(l) && !/^\+ /.test(l));
-    throw new Error(lines[0] || (err.status != null ? `PowerShell-Fehler (Code ${err.status})` : err.message.split('\n')[0]));
-  }
+    let msg = '';
+    try { msg = fs.readFileSync(errFile, 'utf8').trim(); } catch { /* keine Meldung geschrieben */ }
+    if (!msg) {
+      const lines = String(err.stderr || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean)
+        .filter((l) => !/^(At |In Zeile|Bei |\+|CategoryInfo|FullyQualifiedErrorId|~|#< CLIXML|<Objs)/.test(l));
+      msg = lines[0] || (err.signal ? `PowerShell antwortet nicht (${err.signal})` : `PowerShell-Fehler (Code ${err.status})`);
+    }
+    logDetail(`PowerShell: ${msg}\n--- stdout ---\n${err.stdout || ''}\n--- stderr ---\n${err.stderr || ''}`);
+    throw new Error(msg);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+}
+
+/** Ausführliches Protokoll für die Fehlersuche (%TEMP%\AleGamestation-Installer-Protokoll.txt) */
+function logDetail(text) {
+  try { fs.appendFileSync(require('path').join(require('os').tmpdir(), 'AleGamestation-Installer-Protokoll.txt'), `[${new Date().toISOString()}] ${text}\n`); } catch { /* egal */ }
 }
 
 /** Windows: Datenträger prüfen (richtige Größe, nicht das System) und alle Partitionen entfernen */
 function prepareDisk(n, expectedSize) {
   report({ phase: 'prepare', text: 'Bereite den USB-Stick vor …' }, true);
-  ps(`$ErrorActionPreference = 'Stop'
-[Console]::OutputEncoding = [Text.Encoding]::UTF8
-$d = Get-Disk -Number ${Number(n)}
+  ps(`$d = Get-Disk -Number ${Number(n)}
 if ($d.IsBoot -or $d.IsSystem) { throw 'Das ist die Systemfestplatte – abgebrochen.' }
 # Win32_DiskDrive (Auswahlliste) rechnet die Größe über die Geometrie aus und ist ein paar MB kleiner als Get-Disk → 2 % Spielraum
 $exp = [int64]${Number(expectedSize) || 0}
@@ -116,6 +141,7 @@ async function main() {
 }
 
 main().then(() => process.exit(0), (err) => {
+  logDetail(`Schreiben fehlgeschlagen: ${(err && err.stack) || err}`);
   const msg = String((err && err.message) || err).split('\n').map((l) => l.trim()).filter(Boolean).filter((l) => !/^(At line|\+|CategoryInfo|FullyQualifiedErrorId)/.test(l))[0] || 'Unbekannter Fehler';
   report({ phase: 'error', error: /EPERM|EACCES|access is denied|Zugriff verweigert/i.test(msg) ? 'Kein Zugriff auf den USB-Stick (von einem anderen Programm benutzt?)' : msg }, true);
   process.exit(1);
