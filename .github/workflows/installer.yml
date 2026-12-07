@@ -1,0 +1,59 @@
+name: Universal-Installer
+
+# Der Universal-Installer hat eine eigene Versionsnummer (installer/electron-builder.json → extraMetadata.version)
+# und wird nur gebaut, wenn sich an ihm etwas ändert – nicht bei jedem App-Release. Er fragt die App-Versionen
+# ohnehin bei jedem Start bei GitHub ab.
+# Veröffentlicht wird immer im selben Eintrag „installer“ mit festem Dateinamen, der Link ändert sich nie:
+#   https://github.com/AleB-Roni/AleGamestation/releases/download/installer/AleGamestation-Installer.exe
+on:
+  push:
+    paths:
+      - 'installer/**'
+      - 'src/main/os-stick.js'
+      - 'src/main/os-stick-writer.js'
+      - '.github/workflows/installer.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: installer
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Abhängigkeiten installieren
+        run: npm ci
+
+      - name: Tests
+        run: npm test
+
+      - name: Installer bauen
+        run: npx electron-builder --win --publish never --config installer/electron-builder.json
+
+      - name: Veröffentlichen (fester Link)
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          IVER="$(node -p "require('./installer/electron-builder.json').extraMetadata.version")"
+          REPO="$GITHUB_REPOSITORY"
+          NOTES="Universal-Installer $IVER für Windows – installiert die Windows-App oder erstellt einen AleGamestation-OS-USB-Stick (zum Mitnehmen oder zum Installieren), immer in der neuesten oder einer gewählten Version. Dieser Link bleibt immer gleich: https://github.com/$REPO/releases/download/installer/AleGamestation-Installer.exe"
+          if gh release view installer --repo "$REPO" >/dev/null 2>&1; then
+            gh release edit installer --repo "$REPO" --title "AleGamestation Installer $IVER" --notes "$NOTES" --latest=false
+          else
+            # Nicht als „neuestes Release“ markieren – das bleibt die App (Auto-Update liest latest.yml von dort)
+            gh release create installer --repo "$REPO" --target "$GITHUB_SHA" --title "AleGamestation Installer $IVER" --notes "$NOTES" --latest=false
+          fi
+          gh release upload installer dist/AleGamestation-Installer.exe --repo "$REPO" --clobber
+          echo "✔ Installer $IVER veröffentlicht"

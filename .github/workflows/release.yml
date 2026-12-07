@@ -83,9 +83,6 @@ jobs:
       - name: Installer bauen
         run: npx electron-builder --win --publish never
 
-      - name: Universal-Installer bauen (Windows-App, USB-Stick, OS-Installations-Stick – jede Version)
-        run: npx electron-builder --win --publish never --config installer/electron-builder.json
-
       - name: Auf GitHub veröffentlichen
         shell: bash
         env:
@@ -112,7 +109,7 @@ jobs:
             { if (item) print item; item = "" }
             END { if (item) print item }' > notes.md || true
           [ -s notes.md ] || echo "- Verbesserungen und Fehlerbehebungen" > notes.md
-          printf '\n**Am einfachsten:** AleGamestation-Installer-%s.exe starten – installiert die Windows-App oder erstellt einen AleGamestation-OS-USB-Stick (zum Mitnehmen oder zum Installieren), immer in der neuesten oder einer gewählten Version.\n' "$VER" >> notes.md
+          printf '\n**Am einfachsten:** der Universal-Installer – installiert die Windows-App oder erstellt einen AleGamestation-OS-USB-Stick (zum Mitnehmen oder zum Installieren), in der neuesten oder einer gewählten Version: https://github.com/AleB-Roni/AleGamestation/releases/download/installer/AleGamestation-Installer.exe\n' >> notes.md
           printf '\n**Installation (Windows):** AleGamestation-Setup-%s.exe herunterladen und starten. Installierte Versionen aktualisieren sich über das Menü → „Nach Updates suchen“.\n' "$VER" >> notes.md
           printf '\n**Linux:** AleGamestation-%s-linux-x86_64.AppImage (ausführbar machen und starten).\n' "$VER" >> notes.md
           printf '\n**AleGamestation OS:** Installations-ISO und USB-Abbild am einfachsten über den Universal-Installer – er nimmt automatisch das neueste vorhandene Abbild (sie werden nur neu gebaut, wenn sie sich ändern; das System darauf aktualisiert sich nach der Installation selbst). Anleitung: os/README.md\n' >> notes.md
@@ -120,7 +117,6 @@ jobs:
             "dist/AleGamestation-Setup-$VER.exe" \
             "dist/AleGamestation-Setup-$VER.exe.blockmap" \
             "dist/latest.yml" \
-            "dist/AleGamestation-Installer-$VER.exe" \
             --repo "$REPO" --title "AleGamestation $VER" --latest \
             --notes-file notes.md
 

@@ -214,4 +214,5 @@ $('#cancel').onclick = () => { inst.cancel(); $('#progText').textContent = 'Brec
 $('#again').onclick = () => { show('viewChoose'); loadDisks(); };
 $('#clean').onclick = async () => { await inst.clean(); $('#clean').classList.add('hidden'); };
 inst.onProgress(setProgress);
+inst.info().then((i) => { if (i && i.version) $('#instVer').textContent = `· Installer ${i.version}`; }).catch(() => {});
 loadReleases();

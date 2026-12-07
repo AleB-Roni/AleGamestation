@@ -44,8 +44,8 @@ Stick an einen beliebigen PC, starte davon, spiel. Spielstände, ROMs und Einste
 **Du brauchst:** einen USB-3-Stick (oder eine USB-SSD) mit **mindestens 32 GB**, besser 64 GB oder mehr für ROMs.
 Schnelle Sticks bzw. eine USB-SSD machen einen großen Unterschied. Alles auf dem Stick wird gelöscht.
 
-**Am einfachsten mit dem Universal-Installer (Windows):** `AleGamestation-Installer-<version>.exe` aus dem neuesten
-[Release](https://github.com/AleB-Roni/AleGamestation/releases/latest) starten → „USB-Stick zum Mitnehmen“ → Grafik
+**Am einfachsten mit dem Universal-Installer (Windows):** [`AleGamestation-Installer.exe`](https://github.com/AleB-Roni/AleGamestation/releases/download/installer/AleGamestation-Installer.exe)
+(fester Link, immer der neueste Installer) starten → „USB-Stick zum Mitnehmen“ → Grafik
 (AMD/Intel oder NVIDIA) und Stick wählen. Er lädt alles, prüft es, setzt die Teile zusammen und schreibt den Stick
 (Windows fragt einmal nach Administratorrechten). Er kann auch die Windows-App installieren oder einen
 Installations-Stick erstellen – jeweils in der neuesten oder einer älteren Version.

@@ -3,7 +3,8 @@
   "productName": "AleGamestation Installer",
   "extraMetadata": {
     "main": "installer/main.js",
-    "productName": "AleGamestation Installer"
+    "productName": "AleGamestation Installer",
+    "version": "1.1.0"
   },
   "files": [
     "build/icon.png",
@@ -31,6 +32,6 @@
         ]
       }
     ],
-    "artifactName": "AleGamestation-Installer-${version}.${ext}"
+    "artifactName": "AleGamestation-Installer.${ext}"
   }
 }
