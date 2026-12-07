@@ -43,6 +43,11 @@ const DEFAULT_CONFIG = {
     autoUpdate: true,
     // Gefundene Updates sofort im Hintergrund herunterladen (sonst erst nachfragen)
     autoDownloadUpdates: true,
+    // Fertig geladene App-Updates selbst installieren, sobald kein Spiel läuft und eine Minute niemand bedient (App startet neu)
+    autoInstallUpdates: true,
+    // AleGamestation OS: nach „Später“ frühestens nach so vielen Tagen wieder nach einem System-Update fragen
+    osUpdateSnoozeDays: 7,
+    osUpdateAskedAt: 0,
     // Konsolen-Kacheln: Fotos der Konsolen (sonst Umriss-Zeichnungen)
     consolePhotos: true,
     // Taskleiste ausblenden: 'game' = während ein Spiel läuft, 'console' = im ganzen Konsolenmodus, 'off' = nie

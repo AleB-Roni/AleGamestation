@@ -301,7 +301,7 @@
           try { const f = await api.createSetupShortcut(); App.toast(`Verknüpfung erstellt: ${f.split(/[\\/]/).pop().replace(/\.lnk$/, '')}`, 'ok', 6000); } catch (e) { App.toast(cleanErr(e), 'error', 6000); }
         }, { desc: 'Öffnet AleGamestation nur zum Einstellen: im Fenster auf dem PC-Monitor, ohne Fernseher, Bildschirm-/Tonumschaltung und Leistungsmodus – mit Debug-Protokoll' }),
         toggle('Vollbild', () => C().general, 'startFullscreen', 'Mit F11 jederzeit an- und ausschalten'),
-        ...(App.os && App.os.os ? [{ ...toggle('Automatisch nach System-Updates suchen', () => C().general, 'osAutoCheck', 'AleGamestation OS: beim Start und alle 6 Stunden prüfen und fragen, ob gleich aktualisiert werden soll'), get: () => C().general.osAutoCheck !== false }] : []),
+        ...(App.os && App.os.os ? [{ ...toggle('Automatisch nach System-Updates suchen', () => C().general, 'osAutoCheck', 'AleGamestation OS: im Hintergrund prüfen und höchstens einmal pro Woche fragen (App-Updates laufen unabhängig davon automatisch)'), get: () => C().general.osAutoCheck !== false }] : []),
         toggle('Vollbild im Einrichtungsmodus', () => C().general, 'setupFullscreen', 'Auch beim Start über „Einrichten (ohne Fernseher)“ im Vollbild – z.B. um direkt am PC zu spielen. F11 schaltet um'),
         select('Oberfläche anzeigen auf', () => C().general, 'targetDisplay', [{ value: 'primary', label: 'Hauptbildschirm' }, { value: 'tv', label: 'Fernseher (Einstellungen → Bild & Ton)' }].concat(S.displays.filter((d) => d.electronId != null && d.active !== false).map((d) => ({ value: 'id:' + d.electronId, label: displayLabel(d) }))), 'Bei „Nur Fernseher“ ist der TV automatisch der Hauptbildschirm'),
         group('Beim Spielen'),
@@ -920,7 +920,8 @@
           { type: 'info', label: 'Update-Status', desc: status, get: () => '' },
           button('⟳ Nach Updates suchen …', () => App.updateDialog(true), { desc: 'Fragt GitHub nach der neuesten Version und zeigt die Änderungen' }),
           toggle('Automatisch nach Updates suchen', () => C().general, 'autoUpdate', 'Beim Start und alle 6 Stunden auf GitHub prüfen'),
-          toggle('Updates automatisch herunterladen', () => C().general, 'autoDownloadUpdates', 'Aus = erst nachfragen. Installiert wird immer erst, wenn du es bestätigst oder die App beendest')
+          toggle('Updates automatisch herunterladen', () => C().general, 'autoDownloadUpdates', 'Aus = erst nachfragen'),
+          { ...toggle('Updates automatisch installieren', () => C().general, 'autoInstallUpdates', 'Sobald kein Spiel läuft und eine Minute niemand bedient – die App startet dann kurz neu. Aus = beim Beenden oder per Knopfdruck'), get: () => C().general.autoInstallUpdates !== false }
         ];
         if (u.status === 'ready') rows.push(button(`⬆ Jetzt auf v${u.available} aktualisieren und neu starten`, () => App.installUpdate()));
         if (u.notes && u.available) rows.push(group(`Neu in Version ${u.available}`), ...u.notes.split('\n').filter((l) => l.trim()).slice(0, 12).map((l) => ({ type: 'info', label: l.replace(/^\s*[-*•]\s*/, '• '), get: () => '' })));

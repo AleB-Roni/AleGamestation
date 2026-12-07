@@ -978,6 +978,7 @@ function closeQuickMenu() {
 // PS-/Xbox-Taste: kurz = Schnellmenü (im Spiel), gedrückt halten = Konsolen-Overlay
 let guideTimer = null;
 let guideHeld = false;
+watcher.on('pressed', () => { lastPadInput = Date.now(); });
 watcher.on('pressed', ({ id, pressed }) => {
   lastPadIsPlayStation = String(id).startsWith('ps:');
   if (pressed & BUTTONS.GUIDE) {
@@ -1553,10 +1554,14 @@ ipcMain.handle('os:checkUpdate', () => linuxOs.checkSystemUpdate());
 /** AleGamestation OS: regelmäßig nach System-Updates suchen und in der Oberfläche fragen (nie während eines Spiels) */
 let osUpdateAnnounced = false;
 async function autoCheckSystemUpdate() {
-  if (!linuxOs.isOS() || osUpdateAnnounced || launcher.isRunning() || (cfg().general || {}).osAutoCheck === false) return;
+  const g = cfg().general || {};
+  if (!linuxOs.isOS() || osUpdateAnnounced || launcher.isRunning() || g.osAutoCheck === false) return;
+  // Nicht ständig: nach einer Frage (oder „Später“) frühestens nach osUpdateSnoozeDays wieder
+  if (g.osUpdateAskedAt && Date.now() - g.osUpdateAskedAt < (g.osUpdateSnoozeDays ?? 7) * 86400000) return;
   try {
     if (await linuxOs.checkSystemUpdate()) {
       osUpdateAnnounced = true;
+      const c = cfg(); c.general.osUpdateAskedAt = Date.now(); store.save(c);
       debug.info('os', 'System-Update verfügbar');
       send('os:updateAvailable');
     }
@@ -1792,7 +1797,8 @@ ipcMain.handle('update:openPage', (_e, url) => {
   if (/^https:\/\/github\.com\/AleB-Roni\/AleGamestation\//i.test(target)) return shell.openExternal(target);
   return shell.openExternal('https://github.com/AleB-Roni/AleGamestation/releases/latest');
 });
-ipcMain.handle('update:install', async () => {
+ipcMain.handle('update:install', () => installUpdateNow());
+async function installUpdateNow() {
   if (!updater || updater.get().status !== 'ready') return false;
   // Anzeige vorher wiederherstellen, dann Installer starten (App startet danach automatisch neu)
   quitting = true;
@@ -1803,7 +1809,26 @@ ipcMain.handle('update:install', async () => {
   evWatcher.stop();
   await leaveConsoleMode();
   return updater.install();
-});
+}
+/** App-Update automatisch installieren: kein Spiel, kein Overlay, eine Minute niemand an Maus/Tastatur/Controller */
+let lastPadInput = Date.now();
+let autoInstallTimer = null;
+function scheduleAutoInstall() {
+  if (autoInstallTimer) return;
+  autoInstallTimer = setInterval(() => {
+    if (!updater || updater.get().status !== 'ready') { clearInterval(autoInstallTimer); autoInstallTimer = null; return; }
+    if ((cfg().general || {}).autoInstallUpdates === false) return;
+    if (launcher.isRunning() || overlay.isVisible() || screenKeyboard.isVisible() || mouseMode.active) return;
+    const { powerMonitor } = require('electron');
+    const idle = Math.min(powerMonitor.getSystemIdleTime(), (Date.now() - lastPadInput) / 1000);
+    if (idle < 60) return;
+    clearInterval(autoInstallTimer); autoInstallTimer = null;
+    const v = updater.get().available;
+    debug.info('update', `Installiere v${v} automatisch`);
+    send('toast', { type: 'info', text: `Update auf v${v} wird installiert – AleGamestation startet gleich neu …`, ms: 6000 });
+    setTimeout(() => { if (!launcher.isRunning()) installUpdateNow(); else scheduleAutoInstall(); }, 6000);
+  }, 20000);
+}
 
 ipcMain.handle('dialog:pickFile', async (_e, opts = {}) => {
   const r = await dialog.showOpenDialog(win, { properties: ['openFile'], filters: opts.filters || [{ name: 'Programme', extensions: ['exe', 'bat', 'cmd', 'lnk', 'url'] }, { name: 'Alle Dateien', extensions: ['*'] }] });
@@ -1938,7 +1963,7 @@ app.whenReady().then(async () => {
   updater = new Updater({ version: app.getVersion(), isPackaged: app.isPackaged, fetch: robustFetch, getConfig: cfg });
   // Linux (AleGamestation OS, AppImage): nach dem Update neu starten – über den Startbefehl, der die neue Version nimmt
   updater.relaunch = (execPath) => { app.relaunch({ execPath, args: process.argv.slice(1) }); app.exit(0); };
-  updater.on('state', (s) => send('update:state', s));
+  updater.on('state', (s) => { send('update:state', s); if (s.status === 'ready') scheduleAutoInstall(); });
   // Beim Start und danach alle 6 Stunden auf GitHub nach Updates suchen – auch auf AleGamestation OS:
   // die App aktualisiert sich dort selbst (ohne System-Update), das System-Abbild bringt nur die Startversion mit
   if (cfg().general.autoUpdate !== false) {
