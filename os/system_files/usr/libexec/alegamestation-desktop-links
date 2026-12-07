@@ -1,0 +1,14 @@
+#!/usr/bin/bash
+# Beim Anmelden im Desktop: Verknüpfungen „Zurück zu AleGamestation“ und „AleGamestation aktualisieren“ auf den
+# Desktop legen, falls sie fehlen (auch für Benutzer, die es schon vor diesem Update gab)
+DESK="$(xdg-user-dir DESKTOP 2>/dev/null || echo "$HOME/Desktop")"
+mkdir -p "$DESK"
+for f in alegamestation-return alegamestation-update; do
+  src="/usr/share/applications/$f.desktop"; dst="$DESK/$f.desktop"
+  [ -f "$src" ] || continue
+  # „Zurück“ gibt es bei älteren Installationen schon als Return.desktop
+  [ "$f" = alegamestation-return ] && [ -e "$DESK/Return.desktop" ] && continue
+  [ -e "$dst" ] && cmp -s "$src" "$dst" && continue
+  cp "$src" "$dst" && chmod +x "$dst"
+done
+exit 0

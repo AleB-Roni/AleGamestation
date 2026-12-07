@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=AleGamestation Desktop-Verknüpfungen
+Exec=/usr/libexec/alegamestation-desktop-links
+OnlyShowIn=KDE;
+X-KDE-autostart-phase=2
+NoDisplay=true

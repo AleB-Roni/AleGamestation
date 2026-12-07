@@ -97,6 +97,8 @@ sudo bootc switch ghcr.io/aleb-roni/alegamestation-os:stable
 - **Fenster schließen:** im Overlay „Fenster schließen“ (schließt das aktive Programm, z.B. einen hängenden Emulator).
 - **Freigaben (SMB):** Einstellungen → Verbindungen → Freigaben: Passwort festlegen, dann am Windows-PC `\\<IP>\ROMs` bzw. `\\<IP>\Freigabe` öffnen. Werden bei jedem Start automatisch eingerichtet.
 - **Zurück zu AleGamestation:** Desktop-Symbol „Zurück zu AleGamestation“ (auch im Startmenü unter Spiele).
+- **Alles auf einmal aktualisieren:** Desktop-Symbol **„AleGamestation aktualisieren“** (auch im Startmenü) – bringt App, System
+  (das gleiche Abbild wie auf dem USB-Stick) und Emulatoren auf den neuesten Stand und fragt am Ende nach dem Neustart.
 - **App-Updates:** Die App aktualisiert sich selbst (beim Start und alle 6 Stunden, wie unter Windows) – ohne System-Update
   und ohne Neuinstallation. Sie liegt dann unter `~/.local/share/alegamestation/app/`; gestartet wird immer die neuere von
   beiden (Update oder die im System mitgelieferte).

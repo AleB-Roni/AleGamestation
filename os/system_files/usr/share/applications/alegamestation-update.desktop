@@ -1,0 +1,8 @@
+[Desktop Entry]
+Name=AleGamestation aktualisieren
+Comment=App, System (AleGamestation OS) und Emulatoren auf den neuesten Stand bringen
+Exec=konsole --hide-menubar --hide-tabbar -p tabtitle="AleGamestation aktualisieren" -e /usr/bin/alegamestation-update
+Icon=system-software-update
+Terminal=false
+Type=Application
+Categories=System;Game;

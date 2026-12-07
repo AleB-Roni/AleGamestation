@@ -24,7 +24,8 @@ RUN set -eux; \
                /usr/libexec/alegamestation-session-select /usr/libexec/alegamestation-firstboot /usr/libexec/alegamestation-os-update \
                /usr/libexec/alegamestation-gpu-check /usr/libexec/alegamestation-tailscale /usr/libexec/alegamestation-apply-wallpaper \
                /usr/libexec/alegamestation-autostart /usr/libexec/alegamestation-shares \
-               /usr/libexec/alegamestation-usb-setup /usr/libexec/alegamestation-usb-tune /usr/libexec/alegamestation-usb-preload; \
+               /usr/libexec/alegamestation-usb-setup /usr/libexec/alegamestation-usb-tune /usr/libexec/alegamestation-usb-preload \
+               /usr/bin/alegamestation-update /usr/libexec/alegamestation-desktop-links; \
     echo "${APP_VERSION}" > /usr/share/alegamestation/os-version; \
     # xprop: eigene Fenster (Overlay, Tastatur) als Gamescope-Overlay markieren; unzip: RetroArch-Cores
     dnf5 install -y --setopt=install_weak_deps=False xprop unzip || dnf install -y xprop unzip; \
@@ -50,5 +51,7 @@ RUN set -eux; \
     mkdir -p /etc/skel/Desktop; \
     printf '%s\n' '[Desktop Entry]' 'Name=Zurück zu AleGamestation' 'Comment=AleGamestation im Vollbild nach vorne holen' 'Exec=/usr/bin/return-to-gamemode' 'Icon=/usr/share/alegamestation/icon.png' 'Terminal=false' 'Type=Application' 'StartupNotify=false' > /etc/skel/Desktop/Return.desktop; \
     chmod +x /etc/skel/Desktop/Return.desktop; \
+    # „AleGamestation aktualisieren“: App, System und Emulatoren mit einem Doppelklick
+    cp /usr/share/applications/alegamestation-update.desktop /etc/skel/Desktop/ && chmod +x /etc/skel/Desktop/alegamestation-update.desktop; \
     rm -rf /var/* /tmp/* || true; \
     bootc container lint || true

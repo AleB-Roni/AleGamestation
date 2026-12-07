@@ -95,6 +95,7 @@ jobs:
             test -x /usr/libexec/alegamestation-shares && systemctl is-enabled alegamestation-shares.service
             test ! -e /etc/skel/.config/autostart/bazzite-portal.desktop && grep -q "Zurück zu AleGamestation" /etc/skel/Desktop/Return.desktop
             grep -q "local/share/alegamestation/app" /usr/bin/alegamestation
+            test -x /usr/bin/alegamestation-update && test -x /etc/skel/Desktop/alegamestation-update.desktop && command -v jq && command -v konsole
             command -v xprop
             command -v tailscale && test -x /usr/libexec/alegamestation-tailscale
             command -v gamescope-session-plus || ls /usr/share/gamescope-session-plus/gamescope-session-plus
