@@ -1281,3 +1281,60 @@ H: Handlers=sysrq kbd event0 leds`;
   w.drop('event5');
   assert.strictEqual(got.pop(), -1);
 });
+
+test('Linux-Selbst-Update (AleGamestation OS): neue App laden, entpacken, „current“ umschalten, alte aufräumen', { skip: process.platform === 'win32' }, async () => {
+  const http = require('http');
+  const { execFileSync } = require('child_process');
+  const { Updater } = require('../src/main/updater');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ags-upd-'));
+  try {
+    // Release-Paket wie von electron-builder: Ordner AleGamestation-<v>-linux-x64/
+    const mk = (v) => {
+      const src = path.join(dir, 'src', `AleGamestation-${v}-linux-x64`);
+      fs.mkdirSync(src, { recursive: true });
+      fs.writeFileSync(path.join(src, 'alegamestation'), '#!/bin/sh\necho ' + v); fs.chmodSync(path.join(src, 'alegamestation'), 0o755);
+      fs.writeFileSync(path.join(src, 'chrome-sandbox'), 'x');
+      const tgz = path.join(dir, `AleGamestation-${v}-linux-x64.tar.gz`);
+      execFileSync('tar', ['-czf', tgz, '-C', path.join(dir, 'src'), `AleGamestation-${v}-linux-x64`]);
+      return tgz;
+    };
+    let latest = '1.30.0';
+    const files = { '1.30.0': fs.readFileSync(mk('1.30.0')), '1.31.0': fs.readFileSync(mk('1.31.0')), '1.32.0': fs.readFileSync(mk('1.32.0')) };
+    const srv = http.createServer((req, res) => {
+      const base = `http://127.0.0.1:${srv.address().port}`;
+      if (req.url.includes('/releases/latest')) {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        return res.end(JSON.stringify({ tag_name: 'v' + latest, body: '- neu', html_url: base, assets: [
+          { name: `AleGamestation-Setup-${latest}.exe`, browser_download_url: base + '/x.exe', size: 1 },
+          { name: `AleGamestation-${latest}-linux-x64.tar.gz`, browser_download_url: `${base}/dl/${latest}`, size: files[latest].length }] }));
+      }
+      const v = req.url.split('/dl/')[1];
+      res.writeHead(200, { 'Content-Length': files[v].length }); res.end(files[v]);
+    });
+    await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+    const port = srv.address().port;
+    const fetchF = (u, o) => globalThis.fetch(String(u).replace('https://api.github.com', `http://127.0.0.1:${port}`), o);
+    const appsDir = path.join(dir, 'apps');
+    const relaunched = [];
+    const mkU = () => { const u = new Updater({ version: '1.21.9', isPackaged: true, fetch: fetchF, getConfig: () => ({ general: {} }), linux: { mode: 'os', appsDir, launcher: '/usr/bin/alegamestation' } }); u.relaunch = (p) => relaunched.push(p); return u; };
+    let u = mkU();
+    assert.strictEqual(u.get().canInstall, true);
+    await u.check();
+    for (let i = 0; i < 100 && u.get().status !== 'ready'; i++) await new Promise((r) => setTimeout(r, 50));
+    assert.strictEqual(u.get().status, 'ready', u.get().error);
+    assert.strictEqual(fs.readlinkSync(path.join(appsDir, 'current')), '1.30.0');
+    assert.strictEqual(fs.readFileSync(path.join(appsDir, 'current', 'version'), 'utf8'), '1.30.0');
+    assert.ok(!fs.existsSync(path.join(appsDir, 'current', 'chrome-sandbox')), 'setuid-Helfer entfernt');
+    assert.ok(u.install());
+    assert.deepStrictEqual(relaunched, ['/usr/bin/alegamestation']);
+    // Zwei weitere Updates: nur neue + vorige bleiben
+    for (const v of ['1.31.0', '1.32.0']) {
+      latest = v; u = mkU(); await u.check();
+      for (let i = 0; i < 100 && u.get().status !== 'ready'; i++) await new Promise((r) => setTimeout(r, 50));
+      assert.strictEqual(u.get().status, 'ready', u.get().error);
+    }
+    assert.deepStrictEqual(fs.readdirSync(appsDir).filter((d) => !d.startsWith('.')).sort(), ['1.31.0', '1.32.0', 'current']);
+    assert.strictEqual(fs.readlinkSync(path.join(appsDir, 'current')), '1.32.0');
+    srv.close();
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});

@@ -7,6 +7,7 @@ set -u
 mem_kb="$(awk '/MemTotal/ {print $2}' /proc/meminfo)"
 # Unter 6 GB RAM nur die App selbst
 DIRS=(/usr/lib/alegamestation)
+for d in /var/home/*/.local/share/alegamestation/app/current; do [ -d "$d" ] && DIRS+=("$(readlink -f "$d")"); done
 if [ "${mem_kb:-0}" -ge 6000000 ]; then
   DIRS+=(/usr/share/fonts /usr/lib64/dri /usr/lib64/gbm /usr/share/vulkan /usr/lib64/qt6/plugins/platforms /usr/lib64/qt6/plugins/kwin /usr/lib64/qt6/qml/QtQuick /usr/lib64/qt6/qml/org/kde/kirigami /usr/share/plasma /usr/share/icons/breeze)
   for f in /usr/lib64/libQt6*.so* /usr/lib64/libKF6*.so* /usr/lib64/libkwin*.so* /usr/lib64/libLLVM*.so* /usr/lib64/libvulkan*.so* /usr/bin/kwin_wayland /usr/bin/plasmashell /usr/bin/gamescope /usr/bin/Xwayland; do

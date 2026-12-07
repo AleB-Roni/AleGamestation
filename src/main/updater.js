@@ -6,8 +6,27 @@
  *  - Ohne electron-updater (Entwicklerversion): Hinweis + Link zum Installer
  */
 const { EventEmitter } = require('events');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { execFile } = require('child_process');
 
 const REPO = 'AleB-Roni/AleGamestation';
+
+/**
+ * Linux: Wie aktualisiert sich diese App selbst?
+ *  'os'       – AleGamestation OS: neue App nach ~/.local/share/alegamestation/app/<version> (current → neueste);
+ *               /usr/bin/alegamestation startet die neuere von beiden (Update oder im System mitgeliefert)
+ *  'appimage' – AppImage-Datei wird ersetzt
+ *  null       – sonst (z.B. entpacktes tar.gz): nur Hinweis + Link
+ */
+function linuxMode(env = process.env) {
+  if (process.platform !== 'linux' && !env.AGS_UPDATER_TEST) return null;
+  if (env.ALEGAMESTATION_OS === '1') return 'os';
+  if (env.APPIMAGE) return 'appimage';
+  return null;
+}
+const appsDir = (env = process.env) => path.join(env.XDG_DATA_HOME || path.join(os.homedir(), '.local', 'share'), 'alegamestation', 'app');
 
 /** "1.10.0" > "1.9.2" ? 1 : -1 / 0 */
 function compareVersions(a, b) {
@@ -47,6 +66,9 @@ class Updater extends EventEmitter {
       installerUrl: '', publishedAt: '', progress: 0, error: '', canInstall: false, lastCheck: 0
     };
     this.au = null;
+    // Linux (AleGamestation OS, AppImage): eigenes Update ohne electron-updater
+    this.linux = opts.linux !== undefined ? opts.linux : (opts.isPackaged ? (linuxMode() ? { mode: linuxMode(), appsDir: appsDir(), appImage: process.env.APPIMAGE || '' } : null) : null);
+    if (this.linux) { this.state.canInstall = true; return; }
     if (opts.isPackaged) {
       try { this.au = opts.autoUpdater || require('electron-updater').autoUpdater; } catch { this.au = null; }
     }
@@ -93,7 +115,11 @@ class Updater extends EventEmitter {
     if (!res.ok) throw new Error(`GitHub antwortet mit ${res.status}`);
     const r = JSON.parse(await res.text());
     const exe = (r.assets || []).find((a) => /\.exe$/i.test(a.name));
+    const tar = (r.assets || []).find((a) => /-linux-x64\.tar\.gz$/i.test(a.name));
+    const appImage = (r.assets || []).find((a) => /\.AppImage$/i.test(a.name));
     return {
+      tarUrl: tar ? tar.browser_download_url : '', tarSize: tar ? tar.size : 0,
+      appImageUrl: appImage ? appImage.browser_download_url : '', appImageSize: appImage ? appImage.size : 0,
       version: String(r.tag_name || '').replace(/^v/, ''),
       notes: cleanNotes(r.body),
       releaseUrl: r.html_url,
@@ -117,6 +143,13 @@ class Updater extends EventEmitter {
     const newer = compareVersions(latest.version, this.state.version) > 0;
     this._set({ releaseUrl: latest.releaseUrl, installerUrl: latest.installerUrl, publishedAt: latest.publishedAt, notes: latest.notes, available: newer ? latest.version : null });
     if (!newer) { this._set({ status: 'latest' }); return this.get(); }
+    this.latest = latest;
+    if (this.linux) {
+      if (this.state.status === 'ready' && this.readyVersion === latest.version) return this.get();
+      this._set({ status: 'available' });
+      if (this._autoDownload()) this.download();
+      return this.get();
+    }
 
     if (!this.au) { this._set({ status: 'available' }); return this.get(); }
     if (this.state.status === 'ready') return this.get();
@@ -134,6 +167,7 @@ class Updater extends EventEmitter {
 
   /** Update herunterladen (wenn nicht automatisch) */
   async download() {
+    if (this.linux) return this._linuxDownload();
     if (!this.au) return false;
     if (this.state.status === 'ready' || this.state.status === 'downloading') return true;
     this._set({ status: 'downloading', progress: 0, error: '' });
@@ -148,10 +182,90 @@ class Updater extends EventEmitter {
 
   /** Beendet die App und installiert das heruntergeladene Update (still, danach Neustart). */
   install() {
+    if (this.linux) {
+      if (this.state.status !== 'ready' || !this.relaunch) return false;
+      this.relaunch(this.linux.mode === 'os' ? (this.linux.launcher || '/usr/bin/alegamestation') : this.linux.appImage);
+      return true;
+    }
     if (!this.au || this.state.status !== 'ready') return false;
     this.au.quitAndInstall(true, true);
     return true;
   }
+
+  /** Datei laden (mit Fortschritt) */
+  async _fetchTo(url, file, size) {
+    const r = await this.fetch(url, { headers: { 'User-Agent': 'AleGamestation' } });
+    if (!r.ok || !r.body) throw new Error(`Download fehlgeschlagen (${r.status})`);
+    const total = Number(r.headers.get('content-length')) || size || 0;
+    const out = fs.createWriteStream(file);
+    let got = 0; let last = 0;
+    try {
+      for await (const chunk of r.body) {
+        if (!out.write(chunk)) await new Promise((res) => out.once('drain', res));
+        got += chunk.length;
+        if (total && Date.now() - last > 300) { last = Date.now(); this._set({ progress: Math.min(99, Math.floor((got / total) * 100)) }); }
+      }
+    } finally { await new Promise((res) => out.end(res)); }
+    if (total && got < total) throw new Error('Download unvollständig');
+  }
+
+  /** Linux: neue App laden und bereitlegen – aktiv beim nächsten Start (oder sofort per „Neu starten“) */
+  async _linuxDownload() {
+    if (this.state.status === 'downloading') return true;
+    if (this.state.status === 'ready' && this.readyVersion === this.state.available) return true;
+    const L = this.linux;
+    const latest = this.latest;
+    if (!latest) return false;
+    const v = latest.version;
+    this._set({ status: 'downloading', progress: 0, error: '' });
+    try {
+      if (L.mode === 'os') {
+        if (!latest.tarUrl) throw new Error('Im Release fehlt die Linux-App (tar.gz)');
+        fs.mkdirSync(L.appsDir, { recursive: true });
+        const tmp = path.join(L.appsDir, `.download-${v}.tar.gz`);
+        await this._fetchTo(latest.tarUrl, tmp, latest.tarSize);
+        const work = path.join(L.appsDir, `.${v}.neu`);
+        fs.rmSync(work, { recursive: true, force: true });
+        fs.mkdirSync(work, { recursive: true });
+        await new Promise((res, rej) => execFile('tar', ['-xzf', tmp, '-C', work, '--strip-components=1'], { timeout: 300000 }, (err, _o, e) => (err ? rej(new Error('Entpacken fehlgeschlagen: ' + String(e || err.message).trim())) : res())));
+        fs.rmSync(tmp, { force: true });
+        if (!fs.existsSync(path.join(work, 'alegamestation'))) throw new Error('Update unvollständig (Startdatei fehlt)');
+        // Ohne root kein setuid-Sandbox-Helfer – Chromium nutzt dann die Namespace-Sandbox
+        fs.rmSync(path.join(work, 'chrome-sandbox'), { force: true });
+        fs.writeFileSync(path.join(work, 'version'), v);
+        const dest = path.join(L.appsDir, v);
+        fs.rmSync(dest, { recursive: true, force: true });
+        fs.renameSync(work, dest);
+        // „current“ umschalten (erst neuen Link anlegen, dann ersetzen)
+        const cur = path.join(L.appsDir, 'current');
+        let prev = '';
+        try { prev = fs.readlinkSync(cur); } catch { /* erstes Update */ }
+        const tmpLink = path.join(L.appsDir, '.current.neu');
+        fs.rmSync(tmpLink, { force: true });
+        fs.symlinkSync(v, tmpLink);
+        fs.renameSync(tmpLink, cur);
+        // Aufräumen: nur die neue und die vorige Version behalten
+        for (const d of fs.readdirSync(L.appsDir)) {
+          if (d === v || d === prev || d === 'current' || d.startsWith('.')) continue;
+          fs.rmSync(path.join(L.appsDir, d), { recursive: true, force: true });
+        }
+      } else if (L.mode === 'appimage') {
+        if (!latest.appImageUrl) throw new Error('Im Release fehlt das AppImage');
+        const tmp = L.appImage + '.neu';
+        await this._fetchTo(latest.appImageUrl, tmp, latest.appImageSize);
+        fs.chmodSync(tmp, 0o755);
+        fs.renameSync(tmp, L.appImage);
+      } else {
+        throw new Error('Automatisches Update hier nicht möglich – neue Version über die Release-Seite laden');
+      }
+      this.readyVersion = v;
+      this._set({ status: 'ready', available: v, progress: 100 });
+      return true;
+    } catch (err) {
+      this._set({ status: 'error', error: String((err && err.message) || err).split('\n')[0] });
+      return false;
+    }
+  }
 }
 
-module.exports = { Updater, compareVersions, cleanNotes, REPO };
+module.exports = { Updater, compareVersions, cleanNotes, linuxMode, REPO };

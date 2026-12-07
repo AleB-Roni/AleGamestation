@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       full:
-        description: 'Installations-ISO und USB-Abbild auf jeden Fall neu bauen'
+        description: 'System-Abbild, Installations-ISO und USB-Abbild auf jeden Fall neu bauen'
         type: boolean
         default: false
 
@@ -27,6 +27,7 @@ jobs:
       iso: ${{ steps.c.outputs.iso }}
       usb: ${{ steps.c.outputs.usb }}
       version: ${{ steps.c.outputs.version }}
+      os: ${{ steps.c.outputs.os }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -38,10 +39,11 @@ jobs:
           PREV="$(git tag --list 'v*' --sort=-v:refname | grep -vx "v$VER" | head -1)"
           echo "Letztes Release: ${PREV:-keins}"
           if [ "${{ inputs.full }}" = "true" ] || [ -z "$PREV" ]; then
-            echo "iso=true" >> "$GITHUB_OUTPUT"; echo "usb=true" >> "$GITHUB_OUTPUT"; exit 0
+            echo "iso=true" >> "$GITHUB_OUTPUT"; echo "usb=true" >> "$GITHUB_OUTPUT"; echo "os=true" >> "$GITHUB_OUTPUT"; exit 0
           fi
           CHANGED="$(git diff --name-only "$PREV" HEAD)"
           echo "$CHANGED" | sed 's/^/  /'
+          if echo "$CHANGED" | grep -qE '^os/(Containerfile|system_files/|kwin-setup|wallpaper/)|^\.github/workflows/os-image\.yml'; then echo "os=true" >> "$GITHUB_OUTPUT"; else echo "os=false" >> "$GITHUB_OUTPUT"; fi
           if echo "$CHANGED" | grep -qE '^os/installer/'; then echo "iso=true" >> "$GITHUB_OUTPUT"; else echo "iso=false" >> "$GITHUB_OUTPUT"; fi
           if echo "$CHANGED" | grep -qE '^os/usb/|alegamestation-usb-|^\.github/workflows/usb-image\.yml'; then echo "usb=true" >> "$GITHUB_OUTPUT"; else echo "usb=false" >> "$GITHUB_OUTPUT"; fi
           cat "$GITHUB_OUTPUT"
@@ -147,80 +149,19 @@ jobs:
           VER="$(node -p "require('./package.json').version")"
           gh release upload "v$VER" dist/AleGamestation-$VER-linux-*.AppImage dist/AleGamestation-$VER-linux-*.tar.gz --repo "$GITHUB_REPOSITORY" --clobber
 
-      - name: App für das System-Abbild weitergeben
-        run: tar -C dist -czf linux-unpacked.tgz linux-unpacked
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: linux-unpacked
-          path: linux-unpacked.tgz
-          retention-days: 3
-
+  # System-Abbild nur, wenn sich am System etwas geändert hat – die App aktualisiert sich auf den Geräten selbst.
+  # (Außerdem baut „OS-Abbild“ jede Woche automatisch neu, mit der neuesten Bazzite-Basis.)
   build-os:
-    needs: build-linux
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - image: alegamestation-os
-            base: ghcr.io/ublue-os/bazzite-deck:stable
-          - image: alegamestation-os-nvidia
-            base: ghcr.io/ublue-os/bazzite-deck-nvidia:stable
-    steps:
-      - uses: actions/checkout@v5
-
-      - uses: actions/download-artifact@v4
-        with:
-          name: linux-unpacked
-
-      - name: App auspacken
-        run: mkdir -p dist && tar -C dist -xzf linux-unpacked.tgz && ls dist/linux-unpacked | head
-
-      - name: Speicherplatz schaffen (Bazzite-Abbild ist groß)
-        run: |
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost || true
-          sudo docker image prune -af || true
-          sudo mkdir -p /mnt/containers && sudo chown "$USER" /mnt/containers
-          df -h / /mnt
-
-      - name: Abbild bauen
-        run: |
-          VER="$(node -p "require('./package.json').version")"
-          podman --root /mnt/containers build -f os/Containerfile \
-            --build-arg BASE_IMAGE=${{ matrix.base }} --build-arg APP_VERSION="$VER" \
-            -t "ghcr.io/aleb-roni/${{ matrix.image }}:stable" .
-          podman --root /mnt/containers tag "ghcr.io/aleb-roni/${{ matrix.image }}:stable" "ghcr.io/aleb-roni/${{ matrix.image }}:$VER"
-          podman --root /mnt/containers tag "ghcr.io/aleb-roni/${{ matrix.image }}:stable" "ghcr.io/aleb-roni/${{ matrix.image }}:latest"
-
-      - name: Prüfen (Dateien im Abbild)
-        run: |
-          podman --root /mnt/containers run --rm "ghcr.io/aleb-roni/${{ matrix.image }}:stable" bash -c '
-            set -e
-            test -x /usr/lib/alegamestation/alegamestation
-            test -x /usr/bin/alegamestation-session
-            test -f /usr/share/wayland-sessions/gamescope-session-alegamestation.desktop
-            test -f /usr/share/gamescope-session-plus/sessions.d/alegamestation
-            grep -q plasma.desktop /usr/lib/sddm/sddm.conf.d/holo.conf
-            test -x /usr/libexec/alegamestation-autostart && test -f /etc/xdg/autostart/alegamestation.desktop
-            grep -q alegamestation /etc/xdg/kwinrulesrc && grep -q XwaylandEavesdrops /etc/xdg/kwinrc
-            test -x /usr/libexec/alegamestation-shares && systemctl is-enabled alegamestation-shares.service
-            test ! -e /etc/skel/.config/autostart/bazzite-portal.desktop && grep -q "Zurück zu AleGamestation" /etc/skel/Desktop/Return.desktop
-            command -v xprop
-            command -v tailscale && test -x /usr/libexec/alegamestation-tailscale
-            command -v gamescope-session-plus || ls /usr/share/gamescope-session-plus/gamescope-session-plus
-            echo "Abbild OK: $(cat /usr/share/alegamestation/os-version)"'
-
-      - name: Veröffentlichen (GitHub Container Registry)
-        run: |
-          VER="$(node -p "require('./package.json').version")"
-          echo "${{ secrets.GITHUB_TOKEN }}" | podman --root /mnt/containers login ghcr.io -u "${{ github.actor }}" --password-stdin
-          # Nur unter der Versionsnummer – „stable“ (das holen die Geräte) setzt erst der Schritt „promote“,
-          # wenn das ganze Release fertig ist. So bekommt nie ein Gerät ein halb fertiges Release.
-          podman --root /mnt/containers push "ghcr.io/aleb-roni/${{ matrix.image }}:$VER"
+    needs: [changes, build-linux]
+    if: needs.changes.outputs.os == 'true'
+    uses: ./.github/workflows/os-image.yml
+    with:
+      app_version: ${{ needs.changes.outputs.version }}
+      tag: ${{ needs.changes.outputs.version }}
+      promote: false
 
   build-iso:
-    needs: [changes, build-os]
+    needs: [changes]
     if: needs.changes.outputs.iso == 'true'
     runs-on: ubuntu-latest
     container:
@@ -259,10 +200,11 @@ jobs:
   # USB-Stick-Abbild („wie Batocera“) – eigener Workflow, lässt sich auch einzeln starten
   build-usb:
     needs: [changes, build-os]
-    if: needs.changes.outputs.usb == 'true'
+    if: ${{ !cancelled() && needs.changes.outputs.usb == 'true' && needs.build-os.result != 'failure' }}
     uses: ./.github/workflows/usb-image.yml
     with:
-      tag: ${{ needs.changes.outputs.version }}
+      # Neues Abbild gebaut → dieses, sonst das aktuelle (stable)
+      tag: ${{ needs.build-os.result == 'success' && needs.changes.outputs.version || 'stable' }}
 
   # Erst ganz am Ende: neue Version für alle Geräte freigeben (stable/latest zeigen dann auf sie).
   # Bis dahin holen „System aktualisieren“ und der Installer weiter die letzte vollständige Version.

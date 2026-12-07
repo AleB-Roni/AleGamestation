@@ -1936,10 +1936,12 @@ app.whenReady().then(async () => {
     return globalThis.fetch(u, o);
   };
   updater = new Updater({ version: app.getVersion(), isPackaged: app.isPackaged, fetch: robustFetch, getConfig: cfg });
+  // Linux (AleGamestation OS, AppImage): nach dem Update neu starten – über den Startbefehl, der die neue Version nimmt
+  updater.relaunch = (execPath) => { app.relaunch({ execPath, args: process.argv.slice(1) }); app.exit(0); };
   updater.on('state', (s) => send('update:state', s));
-  // Beim Start und danach alle 6 Stunden auf GitHub nach Updates suchen
-  // Auf AleGamestation OS kommt die App mit dem System-Update (bootc) – kein eigenes Update
-  if (cfg().general.autoUpdate !== false && !linuxOs.isOS()) {
+  // Beim Start und danach alle 6 Stunden auf GitHub nach Updates suchen – auch auf AleGamestation OS:
+  // die App aktualisiert sich dort selbst (ohne System-Update), das System-Abbild bringt nur die Startversion mit
+  if (cfg().general.autoUpdate !== false) {
     setTimeout(() => updater.check(), 5000);
     setInterval(() => { if (cfg().general.autoUpdate !== false && !launcher.isRunning()) updater.check(); }, 6 * 3600 * 1000);
   }

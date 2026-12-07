@@ -1,4 +1,16 @@
 #!/usr/bin/bash
-# AleGamestation auf AleGamestation OS starten (im Spielmodus mit --gamescope)
+# AleGamestation auf AleGamestation OS starten (im Spielmodus mit --gamescope).
+# Die App aktualisiert sich selbst nach ~/.local/share/alegamestation/app/current (ohne System-Update).
+# Gestartet wird die neuere von beiden: App aus dem Update oder die im System mitgelieferte.
 export ALEGAMESTATION_OS=1
-exec /usr/lib/alegamestation/alegamestation "$@"
+BUNDLED="${AGS_BUNDLED_DIR:-/usr/lib/alegamestation}"
+BV="$(cat "${AGS_OS_VERSION_FILE:-/usr/share/alegamestation/os-version}" 2>/dev/null || echo 0)"
+U="${XDG_DATA_HOME:-$HOME/.local/share}/alegamestation/app/current"
+if [ -x "$U/alegamestation" ] && [ -f "$U/version" ]; then
+  UV="$(cat "$U/version")"
+  # neuer als die mitgelieferte? (Versionen sortieren)
+  if [ "$UV" != "$BV" ] && [ "$(printf '%s\n%s\n' "$BV" "$UV" | sort -V | tail -1)" = "$UV" ]; then
+    exec "$U/alegamestation" "$@"
+  fi
+fi
+exec "$BUNDLED/alegamestation" "$@"

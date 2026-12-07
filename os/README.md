@@ -97,6 +97,9 @@ sudo bootc switch ghcr.io/aleb-roni/alegamestation-os:stable
 - **Fenster schließen:** im Overlay „Fenster schließen“ (schließt das aktive Programm, z.B. einen hängenden Emulator).
 - **Freigaben (SMB):** Einstellungen → Verbindungen → Freigaben: Passwort festlegen, dann am Windows-PC `\\<IP>\ROMs` bzw. `\\<IP>\Freigabe` öffnen. Werden bei jedem Start automatisch eingerichtet.
 - **Zurück zu AleGamestation:** Desktop-Symbol „Zurück zu AleGamestation“ (auch im Startmenü unter Spiele).
+- **App-Updates:** Die App aktualisiert sich selbst (beim Start und alle 6 Stunden, wie unter Windows) – ohne System-Update
+  und ohne Neuinstallation. Sie liegt dann unter `~/.local/share/alegamestation/app/`; gestartet wird immer die neuere von
+  beiden (Update oder die im System mitgelieferte).
 - **System aktualisieren:** AleGamestation sucht beim Start und alle 6 Stunden selbst nach Updates und fragt, ob gleich aktualisiert werden soll (abschaltbar: Einstellungen → System → Allgemein). Manuell: ☰-Menü → „System aktualisieren“. Das lädt das neueste Abbild samt neuester App.
   Aktiv wird es nach dem Neustart. Neue App-Versionen landen automatisch im Abbild, sobald ein Release
   erstellt wird.
@@ -148,4 +151,9 @@ os/
 installer/                          Universal-Installer (Windows): Windows-App, USB-Stick, Installations-Stick, jede Version
 ```
 
-Gebaut wird automatisch im Release-Workflow (`build-linux` → `build-os` → `build-iso` und `build-usb`), für beide Varianten.
+Gebaut wird getrennt, damit ein App-Update nicht auf das System warten muss:
+- **App-Release** („push und release“): nur Windows- und Linux-App (ca. 10 Minuten). Die Geräte aktualisieren sich selbst.
+- **System-Abbild** (Workflow „OS-Abbild“): automatisch jede Woche mit der neuesten Bazzite-Basis und App, im App-Release nur
+  bei Änderungen unter `os/`, oder von Hand (Actions → OS-Abbild → Run workflow).
+- **Installations-ISO / USB-Abbild:** nur bei Änderungen daran, oder von Hand (Actions → USB-Stick-Abbild → Run workflow).
+- **Universal-Installer:** eigener Workflow, fester Link.
