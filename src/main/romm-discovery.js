@@ -12,7 +12,7 @@ const qrcode = require('./vendor/qrcode');
 
 const PORTS = [8080, 80, 3000, 8443, 443]; // für Namen (romm.local)
 const IP_PORTS = [8080, 80]; // für das Durchsuchen aller Adressen im Netz (schnell)
-const SCOPES = ['me.read', 'roms.read', 'platforms.read', 'assets.read', 'collections.read', 'firmware.read'];
+const SCOPES = ['me.read', 'roms.read', 'platforms.read', 'assets.read', 'collections.read', 'firmware.read', 'assets.write'];
 
 /** Private IPv4-Netze der eigenen Netzwerkkarten (ohne Tailscale/Docker/VM-Netze) als /24-Präfixe */
 function lanPrefixes(ifaces = os.networkInterfaces()) {

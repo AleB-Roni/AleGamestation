@@ -1338,3 +1338,58 @@ test('Linux-Selbst-Update (AleGamestation OS): neue App laden, entpacken, „cur
     srv.close();
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('Spielstände über RomM: Eden-Benutzer finden, Spielstand einspielen (alter wird gesichert), eigenen hochladen', { skip: process.platform === 'win32' }, async () => {
+  const { RomM, extractZip } = require('../src/main/romm');
+  const sv = require('../src/main/saves');
+  const fake = await require('./fake-romm').start();
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ags-saves-'));
+  try {
+    assert.strictEqual(sv.switchTitleId('Super Smash Bros. Ultimate [01006A800016E000][v0].nsp'), '01006A800016E000');
+    assert.strictEqual(sv.switchTitleId('X [01006A800016E800].nsp'), '01006A800016E000');
+    // Portable Eden mit Benutzerprofil
+    const exe = path.join(dir, 'Eden', 'eden.AppImage');
+    const user = path.join(dir, 'Eden', 'user');
+    fs.mkdirSync(user, { recursive: true }); fs.writeFileSync(exe, '');
+    const prof = path.join(user, 'nand', 'system', 'save', '8000000000000010', 'su', 'avators');
+    fs.mkdirSync(prof, { recursive: true });
+    const pd = Buffer.alloc(0x10 + 0xc8 * 8);
+    Buffer.from('0123456789ABCDEFFEDCBA9876543210', 'hex').copy(pd, 0x10);
+    fs.writeFileSync(path.join(prof, 'profiles.dat'), pd);
+    // u64 LE der Bytes 8–15 + u64 LE der Bytes 0–7
+    assert.strictEqual(sv.edenUserFolder(exe), '1032547698BADCFEEFCDAB8967452301');
+    const t = sv.edenSaveTarget(exe, '01006A800016E000');
+    assert.ok(t.ok);
+    assert.strictEqual(t.dir, path.join(user, 'nand', 'user', 'save', '0000000000000000', '1032547698BADCFEEFCDAB8967452301', '01006A800016E000'));
+    assert.match(sv.edenSaveTarget(path.join(dir, 'leer', 'eden.exe'), '01006A800016E000').reason, /Eden einmal starten/);
+    // Alter Spielstand auf dem Gerät
+    fs.mkdirSync(path.join(t.dir, 'save_data'), { recursive: true });
+    fs.writeFileSync(path.join(t.dir, 'save_data', 'system_data.bin'), 'ALT');
+    // 100%-Spielstand als ZIP mit Ordner <Titel-ID>/ auf RomM
+    const src = path.join(dir, 'neu', '01006A800016E000', 'save_data');
+    fs.mkdirSync(src, { recursive: true });
+    fs.writeFileSync(path.join(src, 'system_data.bin'), 'HUNDERT PROZENT');
+    fake.saves.push({ id: 801, rom_id: 31, file_name: 'Smash 100%.zip', emulator: 'eden', updated_at: '2026-12-01T10:00:00Z', body: sv.zipDir(path.join(dir, 'neu')).buffer });
+    const romm = new RomM({ getConfig: () => ({ romm: { enabled: true, url: fake.url, token: 'rmm_test' } }), fetch: globalThis.fetch, cacheDir: dir });
+    // Lokales Spiel ↔ RomM-Spiel
+    const local = { id: 'g1', type: 'rom', system: 'switch', name: 'Super Smash Bros. Ultimate', rom: path.join(dir, 'ROMs', 'switch', 'Super Smash Bros. Ultimate [01006A800016E000]', 'Super Smash Bros. Ultimate [01006A800016E000][v0].nsp') };
+    const rom = await romm.romForLocal({ id: 'switch', name: 'Nintendo Switch' }, local);
+    assert.strictEqual(rom.id, 31);
+    const list = await romm.saves(31);
+    assert.deepStrictEqual(list.map((x) => x.name), ['Smash 100%.zip']);
+    const file = await romm.downloadSave(list[0], path.join(dir, 'dl'));
+    const backupDir = path.join(dir, 'backups');
+    const r = await sv.installSave(t.dir, file, { extractZip, backupDir });
+    assert.strictEqual(fs.readFileSync(path.join(t.dir, 'save_data', 'system_data.bin'), 'utf8'), 'HUNDERT PROZENT');
+    assert.ok(r.backup && fs.readFileSync(path.join(r.backup, 'save_data', 'system_data.bin'), 'utf8') === 'ALT', 'alter Stand gesichert');
+    // Hochladen: ZIP des Ordners landet auf RomM und lässt sich wieder entpacken
+    const z = sv.zipDir(t.dir);
+    await romm.uploadSave(31, z.buffer, 'Smash [01006A800016E000] test.zip', 'eden');
+    const up = fake.saves.find((x) => x.file_name === 'Smash [01006A800016E000] test.zip');
+    assert.ok(up && up.emulator === 'eden');
+    const chk = path.join(dir, 'chk'); fs.mkdirSync(chk);
+    fs.writeFileSync(path.join(dir, 'up.zip'), up.body);
+    await extractZip(path.join(dir, 'up.zip'), chk);
+    assert.strictEqual(fs.readFileSync(path.join(chk, 'save_data', 'system_data.bin'), 'utf8'), 'HUNDERT PROZENT');
+  } finally { fake.close(); fs.rmSync(dir, { recursive: true, force: true }); }
+});

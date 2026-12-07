@@ -309,6 +309,47 @@ class RomM extends EventEmitter {
     return out;
   }
 
+  /** Das RomM-Spiel zu einem lokalen Spiel (gleicher Datei-/Ordnername oder Titel) – oder null */
+  async romForLocal(sys, game) {
+    for (const p of await this.platformsFor(sys)) {
+      for (const rom of await this.roms(p.id)) if (findLocal(rom, [game]) === game) return rom;
+    }
+    return null;
+  }
+
+  /** Spielstände eines Spiels (die eigenen des angemeldeten Benutzers), neueste zuerst */
+  async saves(romId) {
+    let list;
+    try { list = await this.request('/api/saves', { query: { rom_id: romId } }); } catch (err) {
+      if (/Anmeldung abgelehnt/.test(err.message)) throw new Error('RomM: keine Berechtigung für Spielstände – bitte neu per QR-Code verbinden (Einstellungen → RomM)');
+      throw err;
+    }
+    return (Array.isArray(list) ? list : []).filter((x) => !x.missing_from_fs)
+      .map((x) => ({ id: x.id, name: x.file_name, size: x.file_size_bytes || 0, emulator: x.emulator || '', updated: x.updated_at || x.created_at || '' }))
+      .sort((a, b) => String(b.updated).localeCompare(String(a.updated)));
+  }
+
+  async downloadSave(save, destDir) {
+    fs.mkdirSync(destDir, { recursive: true });
+    const r = await this.request(`/api/saves/${save.id}/content`, { raw: true, timeout: 300000 });
+    const file = path.join(destDir, path.basename(save.name || `save-${save.id}`));
+    await pipeline(Readable.fromWeb(r.body), fs.createWriteStream(file));
+    return file;
+  }
+
+  /** Spielstand hochladen (RomM: POST /api/saves?rom_id=…&emulator=…, Feld „saveFile“) */
+  async uploadSave(romId, buffer, fileName, emulator) {
+    const u = new URL(this.base() + '/api/saves');
+    u.searchParams.set('rom_id', romId);
+    if (emulator) u.searchParams.set('emulator', emulator);
+    const fd = new FormData();
+    fd.append('saveFile', new Blob([buffer]), fileName);
+    const r = await this.fetch(u.toString(), { method: 'POST', headers: { Accept: 'application/json', ...this.headers() }, body: fd });
+    if (r.status === 401 || r.status === 403) throw new Error('RomM: keine Berechtigung zum Hochladen – bitte neu per QR-Code verbinden (Einstellungen → RomM)');
+    if (!r.ok) throw new Error(`RomM: Hochladen fehlgeschlagen (${r.status})`);
+    return r.json().catch(() => ({}));
+  }
+
   /** Firmware/BIOS-Dateien einer Konsole aus RomMs Firmware-Bereich (z.B. Switch: prod.keys, title.keys, Firmware.zip) */
   async firmware(sys) {
     const plats = await this.platformsFor(sys);

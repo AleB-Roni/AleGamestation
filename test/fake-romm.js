@@ -38,6 +38,7 @@ function start({ token = 'rmm_test', port = 0 } = {}) {
     rom(33, sw, 'Mario Kart 8 Deluxe [0100152000022800][v2228224] (3.0.1).nsp', { name: 'Mario Kart 8 Deluxe' })
   ];
   const calls = [];
+  const saves = []; // { id, rom_id, file_name, emulator, updated_at, body }
   // Kopplung per QR-Code (RomM 5.4 „Device Authorization“)
   const pairing = { state: 'none', deviceCode: 'dev-secret-123', userCode: 'ABCD2345', token: 'rmm_paired_token', init: null };
 
@@ -74,6 +75,29 @@ function start({ token = 'rmm_test', port = 0 } = {}) {
       const items = roms.filter((r) => !ids.length || ids.includes(r.platform_id));
       const limit = Number(u.searchParams.get('limit') || 50); const offset = Number(u.searchParams.get('offset') || 0);
       return json({ items: items.slice(offset, offset + limit), total: items.length, limit, offset });
+    }
+    // Spielstände
+    if (u.pathname === '/api/saves' && req.method === 'GET') {
+      const rid = Number(u.searchParams.get('rom_id'));
+      return json(saves.filter((x) => !rid || x.rom_id === rid).map(({ body, ...x }) => ({ ...x, file_size_bytes: body.length, missing_from_fs: false })));
+    }
+    if (u.pathname === '/api/saves' && req.method === 'POST') {
+      const chunks = []; req.on('data', (d) => chunks.push(d));
+      return req.on('end', () => {
+        const raw = Buffer.concat(chunks);
+        const name = (raw.toString('latin1').match(/filename="([^"]+)"/) || [])[1] || 'upload.zip';
+        const start = raw.indexOf('\r\n\r\n') + 4; const end = raw.lastIndexOf(Buffer.from('\r\n--'));
+        const sv = { id: 900 + saves.length, rom_id: Number(u.searchParams.get('rom_id')), file_name: Buffer.from(name, 'latin1').toString('utf8'), emulator: u.searchParams.get('emulator'), updated_at: '2026-12-08T10:00:00Z', body: raw.subarray(start, end) };
+        saves.push(sv);
+        json({ id: sv.id, file_name: sv.file_name }, 201);
+      });
+    }
+    const svm = u.pathname.match(/^\/api\/saves\/(\d+)\/content$/);
+    if (svm) {
+      const sv = saves.find((x) => x.id === Number(svm[1]));
+      if (!sv) return json({}, 404);
+      res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': sv.body.length });
+      return res.end(sv.body);
     }
     // Firmware-Bereich (Switch: Keys + Firmware-ZIP)
     const fwFiles = [
@@ -123,7 +147,7 @@ function start({ token = 'rmm_test', port = 0 } = {}) {
     if (u.pathname.startsWith('/assets/romm/resources/')) { res.writeHead(200, { 'Content-Type': 'image/png' }); return res.end(PNG); }
     return json({}, 404);
   });
-  return new Promise((resolve) => srv.listen(port, '127.0.0.1', () => resolve({ url: `http://127.0.0.1:${srv.address().port}`, close: () => srv.close(), calls, roms, pairing })));
+  return new Promise((resolve) => srv.listen(port, '127.0.0.1', () => resolve({ url: `http://127.0.0.1:${srv.address().port}`, close: () => srv.close(), calls, roms, pairing, saves })));
 }
 
 module.exports = { start };

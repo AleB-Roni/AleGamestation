@@ -55,6 +55,10 @@ Alle Spiele (Steam, Epic, GOG, eigene) und Emulator-Spiele in einer modernen Obe
   - **Per QR-Code anmelden:** QR-Code mit dem Handy scannen, in RomM „Bestätigen“ – kein Benutzername/Passwort, die App bekommt ein eigenes Client-Token (in RomM unter Geräte/Client-Tokens jederzeit widerrufbar)
   - **Switch-Keys & Firmware:** `prod.keys`, `title.keys` und die Firmware (.zip) in RomM bei *Nintendo Switch → Firmware* ablegen. Wird Eden installiert und fehlen die Keys, fragt AleGamestation, ob sie von RomM mitinstalliert werden sollen (ohne RomM wird Eden einfach ohne Keys installiert). Manuell: Einstellungen → RomM bzw. Emulatoren → „Switch-Keys & Firmware … installieren“
 
+  - **Spielstände (Switch/Eden):** Im Spielmenü „Spielstände (RomM) …“ – Spielstände von RomM (Spielseite → *Saves*, als .zip
+    des Spielstand-Ordners) auswählen und in Eden einspielen (der bisherige Stand wird vorher gesichert), oder den eigenen
+    Stand zu RomM hochladen, um auf einem anderen Gerät weiterzuspielen
+
   Danach:
   - Konsolen-Seite: Reihe **„Auf dem RomM-Server“** mit allen Spielen der Konsole – was du schon hast (gleicher Datei-/Ordnername oder Titel), ist als **„Heruntergeladen“** markiert und startet direkt
   - Startseite: **„Empfohlen von RomM“** (RomMs eigene Empfehlungen, nur Spiele, die du noch nicht hast)

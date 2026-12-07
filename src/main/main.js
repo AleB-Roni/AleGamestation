@@ -1611,6 +1611,51 @@ async function offerSwitchFiles() {
   const st = await switchFilesOnRomm();
   if (st.files.length) send('eden:offerSwitchFiles', st);
 }
+// ---------- Spielstände über RomM (Eden/Switch) ----------
+const savesMod = require('./saves');
+async function saveContext(gameId) {
+  const game = library.games.find((g) => g.id === gameId);
+  if (!game || game.type !== 'rom') throw new Error('Spiel nicht gefunden');
+  if (game.system !== 'switch') throw new Error('Spielstände über RomM gibt es bisher für Switch-Spiele (Eden)');
+  if (!romm.enabled()) throw new Error('Nicht mit RomM verbunden');
+  const sys = sysById(game.system) || switchSystem();
+  const rom = await romm.romForLocal(sys, game);
+  if (!rom) throw new Error('Dieses Spiel wurde auf RomM nicht gefunden');
+  const titleId = savesMod.switchTitleId(path.basename(game.rom), path.dirname(game.rom), rom.fs_name, (rom.files || []).map((f) => f.file_name).join(' '));
+  const target = savesMod.edenSaveTarget(edenExe(), titleId);
+  return { game, rom, titleId, target };
+}
+ipcMain.handle('saves:list', async (_e, gameId) => {
+  const c = await saveContext(gameId);
+  const saves = await romm.saves(c.rom.id);
+  const local = c.target.ok && fs.existsSync(c.target.dir) && fs.readdirSync(c.target.dir).length > 0;
+  return { rom: { id: c.rom.id, name: c.rom.name || c.rom.fs_name_no_ext }, titleId: c.titleId, target: c.target, local, saves };
+});
+ipcMain.handle('saves:install', async (_e, gameId, saveId) => {
+  const c = await saveContext(gameId);
+  if (!c.target.ok) throw new Error(c.target.reason);
+  if (launcher.isRunning()) throw new Error('Bitte erst das Spiel beenden');
+  const save = (await romm.saves(c.rom.id)).find((x) => x.id === saveId);
+  if (!save) throw new Error('Spielstand nicht gefunden');
+  const tmp = fs.mkdtempSync(path.join(require('os').tmpdir(), 'ags-dlsave-'));
+  try {
+    const file = await romm.downloadSave(save, tmp);
+    const r = await savesMod.installSave(c.target.dir, file, { extractZip: require('./romm').extractZip, backupDir: path.join(app.getPath('userData'), 'spielstand-sicherungen') });
+    debug.info('spielstand', `${c.game.name}: ${save.name} eingespielt → ${r.target}${r.backup ? ` (Sicherung: ${r.backup})` : ''}`);
+    return { ...r, name: save.name };
+  } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+});
+ipcMain.handle('saves:upload', async (_e, gameId) => {
+  const c = await saveContext(gameId);
+  if (!c.target.ok) throw new Error(c.target.reason);
+  if (!fs.existsSync(c.target.dir) || !fs.readdirSync(c.target.dir).length) throw new Error('Auf diesem Gerät gibt es noch keinen Spielstand für dieses Spiel');
+  const z = savesMod.zipDir(c.target.dir);
+  const stamp = new Date().toISOString().slice(0, 16).replace('T', ' ').replace(':', '-');
+  const name = `${(c.rom.name || c.game.name).replace(/[\\/:*?"<>|]/g, '')} [${c.titleId}] ${stamp} (${require('os').hostname()}).zip`;
+  await romm.uploadSave(c.rom.id, z.buffer, name, 'eden');
+  debug.info('spielstand', `${c.game.name}: zu RomM hochgeladen (${z.count} Dateien, ${name})`);
+  return { name, files: z.count };
+});
 ipcMain.handle('eden:switchFiles', () => switchFilesOnRomm());
 ipcMain.handle('eden:installSwitchFiles', async () => {
   const exe = edenExe();

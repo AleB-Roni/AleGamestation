@@ -848,6 +848,7 @@
         onChange: (v) => { if (v) ov.emulator = v; else delete ov.emulator; cleanup(); App.save({ rescan: true }); }
       });
     }
+    if (game.type === 'rom' && game.system === 'switch' && rommOn()) items.push({ label: 'Spielstände (RomM) …', icon: 'upload', hint: 'laden oder hochladen', action: () => App.savesMenu(game) });
     if (['rom', 'steam', 'epic', 'pc'].includes(game.type)) items.push({ label: game.cover ? 'Cover neu herunterladen' : 'Cover herunterladen', icon: 'download', action: async () => {
       App.closeMenu();
       App.toast(`Suche Cover für „${game.name}“ …`, 'info', 2500);
@@ -1242,6 +1243,38 @@
       App.toast(`✔ Eden: ${r.keys.length ? r.keys.join(' + ') : 'keine Keys'}${r.firmware ? ` · Firmware (${r.firmware} Dateien)` : ''} installiert`, 'ok', 8000);
     } catch (e) { App.toast(rommErr(e), 'error', 9000); } finally { if (typeof off === 'function') off(); }
   };
+  /** Spielstände eines Spiels: von RomM laden (einspielen) oder eigenen Stand hochladen */
+  App.savesMenu = async function (game) {
+    App.menu({ title: `Spielstände · ${game.name}`, text: '<div id="savesBox">Frage RomM nach Spielständen …</div>', items: [{ label: 'Abbrechen', icon: 'x', action: () => App.closeMenu() }] });
+    let st;
+    try { st = await api.savesList(game.id); } catch (e) { if (modalShows('savesBox')) App.closeMenu(); App.toast(rommErr(e), 'error', 9000); return; }
+    if (!modalShows('savesBox')) return;
+    App.closeMenu();
+    const when = (d) => { try { return new Date(d).toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' }); } catch { return ''; } };
+    const install = async (sv) => {
+      if (!(await App.confirm('Spielstand einspielen?', `„${esc(sv.name)}“ ersetzt den Spielstand von ${esc(game.name)} in Eden.${st.local ? '<br>Dein bisheriger Spielstand wird vorher gesichert.' : ''}`, 'Einspielen'))) return;
+      App.toast('Lade Spielstand …', 'info', 3000);
+      try {
+        const r = await api.savesInstall(game.id, sv.id);
+        App.toast(`✔ Spielstand eingespielt${r.backup ? ' – der alte ist gesichert' : ''}`, 'ok', 7000);
+      } catch (e) { App.toast(rommErr(e), 'error', 9000); }
+    };
+    App.menu({
+      title: `Spielstände · ${game.name}`,
+      text: `${st.target.ok ? '' : `<p class="err">${esc(st.target.reason)}</p>`}
+        ${st.saves.length ? 'Auf RomM gespeichert – auswählen zum Einspielen in Eden:' : 'Auf RomM liegt für dieses Spiel noch kein Spielstand. Hochladen kannst du ihn hier oder in RomM auf der Spielseite unter <b>Saves</b> (als .zip des Spielstand-Ordners).'}
+        <br><small>Titel-ID ${esc(st.titleId || '–')} · ${st.local ? 'auf diesem Gerät ist ein Spielstand vorhanden' : 'auf diesem Gerät noch kein Spielstand'}</small>`,
+      items: [
+        ...st.saves.map((sv) => ({ label: sv.name, icon: 'download', hint: `${when(sv.updated)}${sv.emulator ? ' · ' + sv.emulator : ''}`, action: () => (st.target.ok ? install(sv) : App.toast(st.target.reason, 'error', 8000)) })),
+        ...(st.local ? [{ label: 'Meinen Spielstand zu RomM hochladen', icon: 'upload', action: async () => {
+          App.toast('Lade Spielstand hoch …', 'info', 3000);
+          try { const r = await api.savesUpload(game.id); App.closeMenu(); App.toast(`✔ Hochgeladen: ${r.name}`, 'ok', 7000); } catch (e) { App.toast(rommErr(e), 'error', 9000); }
+        } }] : []),
+        { label: 'Schließen', icon: 'x', action: () => App.closeMenu() }
+      ]
+    });
+  };
+
   /** Heimnetz nach RomM durchsuchen und Treffer zur Auswahl anbieten */
   App.rommSearch = async function () {
     App.menu({ title: 'RomM im Heimnetz suchen', text: '<div id="rommSearchBox">Suche RomM-Server in deinem Netzwerk … (bis zu ca. 20 Sekunden)</div>', items: [{ label: 'Abbrechen', icon: 'x', action: () => App.closeMenu() }] });
