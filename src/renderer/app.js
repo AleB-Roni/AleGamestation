@@ -1333,7 +1333,7 @@
     // Updates/DLC vom Server (z.B. Switch): Version auswählen, DLC alle/keine
     const updates = (r.extras || []).filter((x) => x.kind === 'update');
     const dlcs = (r.extras || []).filter((x) => x.kind === 'dlc');
-    const sel = { update: updates.length ? updates[0].key : '', dlc: dlcs.length ? 'all' : 'none' };
+    const sel = { update: updates.length ? updates[0].key : '', dlc: dlcs.length ? 'all' : 'none', save: null };
     const chosen = () => [...updates.filter((u) => u.key === sel.update), ...(sel.dlc === 'all' ? dlcs : [])];
     const sizeOf = (list) => list.reduce((n, x) => n + (x.size || 0), 0);
     const pickers = [];
@@ -1360,12 +1360,17 @@
     if (have) {
       items.push({ label: 'Spielen', icon: 'play', action: () => { App.closeMenu(); rommActivate(r); } });
       if (pickers.length && !running) {
-        dlItem = { label: 'Update/DLC herunterladen', icon: 'download', focus: true, action: () => { const ex = chosen(); App.closeMenu(); if (ex.length) rommDownload(r, ex, true); else App.toast('Nichts ausgewählt', 'info'); } };
+        dlItem = { label: 'Update/DLC herunterladen', icon: 'download', focus: true, action: () => {
+          const ex = chosen(); App.closeMenu();
+          if (ex.length) rommDownload(r, ex, true, sel.save || null);
+          else if (sel.save) api.savesInstallRom(r.id, sel.save).then(() => App.toast('✔ Spielstand eingespielt', 'ok', 6000), (e) => App.toast(rommErr(e), 'error', 9000));
+          else App.toast('Nichts ausgewählt', 'info');
+        } };
         items.push(...pickers, dlItem);
       }
     } else if (running) items.push({ label: 'Download abbrechen', icon: 'x', hint: rommPct(dl), action: async () => { App.closeMenu(); await api.rommCancel(r.id); } });
     else {
-      dlItem = { label: 'Herunterladen', icon: 'download', focus: true, action: () => { App.closeMenu(); rommDownload(r, chosen()); } };
+      dlItem = { label: 'Herunterladen', icon: 'download', focus: true, action: () => { App.closeMenu(); rommDownload(r, chosen(), false, sel.save || null); } };
       items.push(...pickers, dlItem);
     }
     refreshHint();
@@ -1379,9 +1384,32 @@
       App.modalStack[App.modalStack.length - 1].header = `<div class="detail-cover"><img src="${esc(r.cover)}" alt=""></div>`;
       renderModal();
     }
+    // Switch: Spielstände, die du in RomM hochgeladen hast, zum Mitinstallieren anbieten (wird nachgeladen)
+    const menu = App.modalStack[App.modalStack.length - 1];
+    if (r.system === 'switch' && !running && api.savesForRom) {
+      api.savesForRom(r.id).then(({ saves }) => {
+        if (!saves || !saves.length || App.modalStack[App.modalStack.length - 1] !== menu) return;
+        sel.save = saves[0].id;
+        const when = (d) => { try { return new Date(d).toLocaleDateString('de-DE'); } catch { return ''; } };
+        const picker = {
+          type: 'select', label: 'Spielstand', icon: 'upload', value: sel.save,
+          options: [...saves.map((sv, i) => ({ value: sv.id, label: `${sv.name.replace(/\.zip$/i, '')}${sv.updated ? ' · ' + when(sv.updated) : ''}${i === 0 ? ' (neuester)' : ''}` })), { value: '', label: 'Keiner' }],
+          onChange: (v) => { sel.save = v ? Number(v) : null; }
+        };
+        const at = dlItem ? menu.items.indexOf(dlItem) : -1;
+        if (at >= 0) menu.items.splice(at, 0, picker);
+        else if (have) menu.items.push(picker, { label: 'Spielstand einspielen', icon: 'download', action: async () => {
+          if (!sel.save) return App.toast('Kein Spielstand ausgewählt', 'info');
+          if (!(await App.confirm('Spielstand einspielen?', `Ersetzt den Spielstand von ${esc(r.name)} in Eden. Der bisherige wird vorher gesichert.`, 'Einspielen'))) return;
+          App.closeMenu();
+          try { await api.savesInstallRom(r.id, sel.save); App.toast('✔ Spielstand eingespielt', 'ok', 6000); } catch (e) { App.toast(rommErr(e), 'error', 9000); }
+        } });
+        App.refreshMenu();
+      }).catch(() => {});
+    }
   }
 
-  async function rommDownload(r, extras = [], extrasOnly = false) {
+  async function rommDownload(r, extras = [], extrasOnly = false, saveId = null) {
     App.romm.dl[r.id] = { id: r.id, name: r.name, received: 0, total: (extrasOnly ? 0 : r.size) + extras.reduce((n, x) => n + (x.size || 0), 0) };
     updateRommCard(r.id);
     App.toast(extrasOnly ? `Lade Update/DLC für „${r.name}“ …` : `Lade „${r.name}“ herunter${extras.length ? ` (mit ${extras.length} Update/DLC)` : ''} …`, 'info', 3000);
@@ -1393,6 +1421,9 @@
         if (res && res.gameId) { App.romm.gotGame[r.id] = res.gameId; r.local = res.gameId; }
       }
       Sounds.play('accept');
+      if (saveId) {
+        try { await api.savesInstallRom(r.id, saveId); App.toast(`✔ Spielstand für „${r.name}“ eingespielt`, 'ok', 6000); } catch (e) { App.toast(`Spielstand: ${rommErr(e)}`, 'error', 9000); }
+      }
       const edenNote = res && res.eden && res.extras ? ' – in Eden eingetragen, wird beim Start geladen' : res && res.extras ? ' – Update/DLC liegt im Ordner „updates“' : '';
       App.toast(extrasOnly ? `✔ Update/DLC für „${r.name}“ geladen${edenNote}` : `✔ „${r.name}“ heruntergeladen – jetzt spielbar${edenNote}`, 'ok', 7000);
     } catch (e) {

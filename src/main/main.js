@@ -1625,6 +1625,32 @@ async function saveContext(gameId) {
   const target = savesMod.edenSaveTarget(edenExe(), titleId);
   return { game, rom, titleId, target };
 }
+// Spielstand direkt zu einem RomM-Spiel (z.B. beim Herunterladen mit „Spielstand mitinstallieren“)
+async function romById(romId) {
+  let rom = romm.index && romm.index.get(Number(romId));
+  if (!rom || !Array.isArray(rom.files)) { rom = await romm.request(`/api/roms/${Number(romId)}`); romm.romIndex(rom); }
+  return rom;
+}
+ipcMain.handle('saves:forRom', async (_e, romId) => {
+  if (!romm.enabled()) return { saves: [] };
+  return { saves: await romm.saves(Number(romId)) };
+});
+ipcMain.handle('saves:installRom', async (_e, romId, saveId) => {
+  if (launcher.isRunning()) throw new Error('Bitte erst das Spiel beenden');
+  const rom = await romById(romId);
+  const titleId = savesMod.switchTitleId(rom.fs_name, (rom.files || []).map((f) => f.file_name).join(' '));
+  const target = savesMod.edenSaveTarget(edenExe(), titleId);
+  if (!target.ok) throw new Error(target.reason);
+  const save = (await romm.saves(rom.id)).find((x) => x.id === saveId);
+  if (!save) throw new Error('Spielstand nicht gefunden');
+  const tmp = fs.mkdtempSync(path.join(require('os').tmpdir(), 'ags-dlsave-'));
+  try {
+    const file = await romm.downloadSave(save, tmp);
+    const r = await savesMod.installSave(target.dir, file, { extractZip: require('./romm').extractZip, backupDir: path.join(app.getPath('userData'), 'spielstand-sicherungen') });
+    debug.info('spielstand', `${rom.name || rom.fs_name}: ${save.name} eingespielt → ${r.target}`);
+    return { ...r, name: save.name };
+  } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+});
 ipcMain.handle('saves:list', async (_e, gameId) => {
   const c = await saveContext(gameId);
   const saves = await romm.saves(c.rom.id);

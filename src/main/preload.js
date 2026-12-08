@@ -119,6 +119,8 @@ contextBridge.exposeInMainWorld('api', {
   savesList: (gameId) => ipcRenderer.invoke('saves:list', gameId),
   savesInstall: (gameId, saveId) => ipcRenderer.invoke('saves:install', gameId, saveId),
   savesUpload: (gameId) => ipcRenderer.invoke('saves:upload', gameId),
+  savesForRom: (romId) => ipcRenderer.invoke('saves:forRom', romId),
+  savesInstallRom: (romId, saveId) => ipcRenderer.invoke('saves:installRom', romId, saveId),
   edenSwitchFiles: () => ipcRenderer.invoke('eden:switchFiles'),
   edenInstallSwitchFiles: () => ipcRenderer.invoke('eden:installSwitchFiles'),
   onEdenOfferSwitchFiles: on('eden:offerSwitchFiles'),
