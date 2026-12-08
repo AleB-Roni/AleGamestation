@@ -48,14 +48,14 @@ function findLocal(rom, localGames) {
 // ---------- Updates & DLC (z.B. Switch) ----------
 /** Switch-Titel-ID im Dateinamen → game | update | dlc (Basis …000, Update …800, DLC sonst) */
 function switchKind(name) {
-  const m = String(name || '').match(/\[(0100[0-9a-f]{12})\]/i);
+  const m = String(name || '').match(/\[(01[0-9a-f]{14})\]/i);
   if (!m) return null;
   const t = m[1].slice(-3).toLowerCase();
   return t === '000' ? 'game' : t === '800' ? 'update' : 'dlc';
 }
 /** Basis-Titel-ID zu einer Update-/DLC-ID (für die Zuordnung zum Spiel) */
 function switchBaseId(name) {
-  const m = String(name || '').match(/\[(0100[0-9a-f]{12})\]/i);
+  const m = String(name || '').match(/\[(01[0-9a-f]{14})\]/i);
   if (!m) return '';
   let id = BigInt('0x' + m[1]);
   const kind = switchKind(name);
@@ -84,6 +84,8 @@ function versionOf(name) {
   const v = n.match(/\[v(\d+)\]/i);
   return v ? `v${v[1]}` : '';
 }
+/** Interne Switch-Versionsnummer [vNNN] (zum Sortieren – höher = neuer) */
+function internalVersion(name) { const m = String(name || '').match(/\[v(\d+)\]/i); return m ? Number(m[1]) : -1; }
 function versionKey(v) {
   if (!v) return [-1];
   if (/^v\d+$/.test(v)) return [Number(v.slice(1)) / 65536];
@@ -236,7 +238,8 @@ class RomM extends EventEmitter {
       year: m.first_release_date ? new Date(m.first_release_date > 1e11 ? m.first_release_date : m.first_release_date * 1000).getFullYear() : null,
       regions: rom.regions || [], added: rom.created_at || null,
       local: local ? local.id : null,
-      extras: this.fileExtras(rom)
+      extras: this.fileExtras(rom),
+      titleId: switchBaseId(rom.fs_name) || ''
     };
   }
 
@@ -256,27 +259,56 @@ class RomM extends EventEmitter {
     for (const p of plats) {
       for (const rom of await this.roms(p.id)) {
         this.romIndex(rom);
+        // Firmware-Pakete im ROM-Ordner (z.B. „Firmware 23.0.0.zip“) sind kein Spiel
+        if (sys.id === 'switch' && /^firmware\b.*\.zip$/i.test(String(rom.fs_name || ''))) continue;
         const kind = rom.has_multiple_files ? 'game' : fileKind({ fs_name: rom.fs_name, file_name: rom.fs_name, category: rom.category });
         if (kind === 'update' || kind === 'dlc') loose.push({ rom, kind });
         else out.push(this.view(rom, localGames, sys.id));
       }
     }
-    // Zuordnung: gleiche Switch-Titel-ID, sonst gleicher Titel
+    // Zuordnung: gleiche Switch-Titel-ID → RomM-Geschwister (gleiche IGDB-ID, „sibling_roms“) → gleicher Titel
     for (const { rom, kind } of loose) {
-      const baseId = switchBaseId(rom.fs_name);
-      let target = baseId ? out.find((g) => switchBaseId(g.fsName) === baseId) : null;
-      if (!target) {
-        const t = romTitle({ name: rom.fs_name_no_ext });
-        let best = 0;
-        for (const g of out) { const sc = titleScore(t, romTitle({ name: g.fsName.replace(/\.[^.]+$/, '') })); if (sc > best) { best = sc; target = g; } }
-        if (best < 0.85) target = null;
-      }
-      const extra = { key: `r${rom.id}`, kind, romId: rom.id, name: rom.fs_name, size: rom.fs_size_bytes || 0, version: kind === 'update' ? versionOf(rom.fs_name) : '' };
-      if (target) target.extras.push(extra);
-      else out.push(this.view(rom, localGames, sys.id)); // ohne passendes Spiel normal anzeigen
+      const target = this.baseFor(rom, out);
+      const extra = { key: `r${rom.id}`, kind, romId: rom.id, name: rom.fs_name, size: rom.fs_size_bytes || 0, version: kind === 'update' ? versionOf(rom.fs_name) : '', order: internalVersion(rom.fs_name) };
+      if (target) {
+        target.extras.push(extra);
+        const b = switchBaseId(rom.fs_name);
+        if (b && !target.titleId) target.titleId = b;
+      } else out.push(this.view(rom, localGames, sys.id)); // ohne passendes Spiel normal anzeigen
     }
-    for (const g of out) g.extras.sort((a, b) => (a.kind === b.kind ? compareVersions(b.version, a.version) : a.kind === 'update' ? -1 : 1));
+    // Neuestes zuerst: interne Versionsnummer [vNNN], sonst Anzeigeversion
+    const newer = (a, b) => (a.order >= 0 && b.order >= 0 ? b.order - a.order : compareVersions(b.version, a.version));
+    for (const g of out) g.extras.sort((a, b) => (a.kind === b.kind ? newer(a, b) : a.kind === 'update' ? -1 : 1));
     return { platforms: plats.map((p) => p.name), roms: out };
+  }
+
+  /** Basisspiel zu einem Update/DLC-Eintrag (out: Ansichten der Basisspiele) */
+  baseFor(rom, out) {
+    const baseId = switchBaseId(rom.fs_name);
+    let target = baseId ? out.find((g) => switchBaseId(g.fsName) === baseId) : null;
+    if (!target) {
+      const sib = (rom.sibling_roms || rom.siblings || []).map((x) => x.id);
+      target = out.find((g) => sib.includes(g.id)) || out.find((g) => (this.index && ((this.index.get(g.id) || {}).sibling_roms || []).some((x) => x.id === rom.id)));
+    }
+    if (!target) {
+      const t = romTitle({ name: rom.name || rom.fs_name_no_ext });
+      let best = 0;
+      for (const g of out) { const sc = Math.max(titleScore(t, romTitle({ name: g.name })), titleScore(romTitle({ name: rom.fs_name_no_ext }), romTitle({ name: g.fsName.replace(/\.[^.]+$/, '') }))); if (sc > best) { best = sc; target = g; } }
+      if (best < 0.85) target = null;
+    }
+    return target || null;
+  }
+
+  /** Switch-Titel-ID (Basis) eines RomM-Spiels: aus dem Namen, sonst über ein zugeordnetes Update/DLC */
+  async switchTitleIdFor(sys, rom) {
+    const own = switchBaseId(rom.fs_name) || (rom.files || []).map((f) => switchBaseId(f.file_name)).find(Boolean);
+    if (own) return own;
+    try {
+      const list = await this.listForSystem(sys, []);
+      const v = list.roms.find((g) => g.id === rom.id);
+      if (v && v.titleId) return v.titleId;
+    } catch { /* keine Liste */ }
+    return '';
   }
 
   romIndex(rom) {

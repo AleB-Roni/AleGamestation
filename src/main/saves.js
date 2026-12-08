@@ -17,11 +17,36 @@ const NULL_USER = '00000000000000000000000000000000';
 /** Switch-Titel-ID (Basis, …000) aus Dateinamen/Ordnern */
 function switchTitleId(...names) {
   for (const n of names) {
-    const all = String(n || '').match(/0100[0-9a-f]{12}/gi) || [];
+    const all = String(n || '').match(/01[0-9a-f]{14}/gi) || [];
     for (const id of all) if (/000$/i.test(id)) return id.toUpperCase();
     if (all[0]) { const b = (BigInt('0x' + all[0]) & ~0xfffn); return b.toString(16).toUpperCase().padStart(16, '0'); }
   }
   return '';
+}
+
+/**
+ * Titel-ID direkt aus einer NSP-Datei lesen (für Dateien ohne ID im Namen, z.B. „Super Smash Bros Ultimate.nsp“).
+ * NSP = PFS0-Archiv; das Ticket heißt <Rights-ID>.tik, die Rights-ID beginnt mit der Titel-ID.
+ */
+function nspTitleId(file) {
+  if (!/\.nsp$/i.test(String(file || ''))) return '';
+  let fd;
+  try {
+    fd = fs.openSync(file, 'r');
+    const head = Buffer.alloc(16);
+    fs.readSync(fd, head, 0, 16, 0);
+    if (head.toString('latin1', 0, 4) !== 'PFS0') return '';
+    const n = head.readUInt32LE(4); const strSize = head.readUInt32LE(8);
+    if (n > 5000 || strSize > 1 << 20) return '';
+    const tbl = Buffer.alloc(n * 24 + strSize);
+    fs.readSync(fd, tbl, 0, tbl.length, 16);
+    const names = tbl.subarray(n * 24).toString('latin1').split('\0');
+    for (const nm of names) {
+      const m = nm.match(/^(01[0-9a-f]{14})[0-9a-f]{16}\.(tik|cert)$/i);
+      if (m) return switchTitleId(`[${m[1]}]`);
+    }
+    return '';
+  } catch { return ''; } finally { if (fd) try { fs.closeSync(fd); } catch { /* */ } }
 }
 
 /** Edens NAND-Ordner (eigener Speicherort aus qt-config.ini, sonst Datenordner/nand) */
@@ -58,7 +83,8 @@ function edenUserFolder(exe) {
 /** Wohin gehört der Spielstand? → { ok, dir, reason } */
 function edenSaveTarget(exe, titleId) {
   if (!exe) return { ok: false, reason: 'Eden ist nicht installiert' };
-  if (!titleId) return { ok: false, reason: 'Titel-ID des Spiels nicht gefunden (sie sollte im Dateinamen stehen, z.B. [01006A800016E000])' };
+  if (!titleId) return { ok: false, reason: 'Titel-ID des Spiels nicht gefunden – sie sollte im Dateinamen stehen (z.B. [01006A800016E000]) oder ein Update mit Titel-ID auf RomM liegen' };
+  titleId = String(titleId).toUpperCase();
   const user = edenUserFolder(exe);
   if (!user) return { ok: false, reason: 'Kein Eden-Benutzer gefunden – Eden einmal starten (legt den Benutzer an), dann nochmal versuchen' };
   return { ok: true, dir: path.join(saveRoot(exe), user, titleId) };
@@ -146,4 +172,4 @@ function zipDir(dir, prefix = '') {
   return { buffer: Buffer.concat([...parts, cd, end]), count: files.length };
 }
 
-module.exports = { switchTitleId, edenNandDir, edenUserFolder, edenSaveTarget, installSave, zipDir, contentRoot };
+module.exports = { switchTitleId, nspTitleId, edenNandDir, edenUserFolder, edenSaveTarget, installSave, zipDir, contentRoot };

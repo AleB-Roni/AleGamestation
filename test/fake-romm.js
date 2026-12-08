@@ -16,7 +16,7 @@ function rom(id, platform, fsName, extra = {}) {
   };
 }
 
-function start({ token = 'rmm_test', port = 0 } = {}) {
+function start({ token = 'rmm_test', port = 0, aleServer = false } = {}) {
   const snes = { id: 1, slug: 'snes', fs_slug: 'snes', name: 'Super Nintendo', rom_count: 3 };
   const psx = { id: 2, slug: 'psx', fs_slug: 'psx', name: 'PlayStation', rom_count: 1 };
   const sw = { id: 3, slug: 'switch', fs_slug: 'switch', name: 'Nintendo Switch', rom_count: 3 };
@@ -37,6 +37,17 @@ function start({ token = 'rmm_test', port = 0 } = {}) {
     rom(32, sw, 'Mario Kart 8 Deluxe [0100152000022000][v0].nsp', { name: 'Mario Kart 8 Deluxe' }),
     rom(33, sw, 'Mario Kart 8 Deluxe [0100152000022800][v2228224] (3.0.1).nsp', { name: 'Mario Kart 8 Deluxe' })
   ];
+  // Aufbau wie auf dem echten Server (Variante B): Basisspiel ohne Titel-ID, Update als eigener Eintrag (Geschwister über IGDB), Firmware-ZIP
+  if (aleServer) {
+    roms.length = 0;
+    roms.push(
+      rom(101, sw, 'Super Smash Bros Ultimate.nsp', { name: 'Super Smash Bros. Ultimate', igdb_id: 90101, sibling_roms: [{ id: 112, name: 'Super Smash Bros. Ultimate', fs_name_no_tags: 'Super Smash Bros. Ultimate', is_main_sibling: true }] }),
+      rom(112, sw, 'Super Smash Bros. Ultimate [01006A800016E800][v2031616] (13.0.5).nsp', { name: 'Super Smash Bros. Ultimate', igdb_id: 90101, sibling_roms: [{ id: 101, name: 'Super Smash Bros. Ultimate', fs_name_no_tags: 'Super Smash Bros Ultimate', is_main_sibling: false }] }),
+      rom(113, sw, 'Super Smash Bros. Ultimate [01006A800016E800][v1966080] (13.0.3).nsp', { name: 'Super Smash Bros. Ultimate', igdb_id: 90101 }),
+      rom(120, sw, 'Firmware 23.0.0.zip', { name: 'Firmware 23.0.0' }),
+      rom(130, sw, 'Mario Kart 8 Deluxe.xci', { name: 'Mario Kart 8 Deluxe' })
+    );
+  }
   const calls = [];
   const saves = []; // { id, rom_id, file_name, emulator, updated_at, body }
   // Kopplung per QR-Code (RomM 5.4 „Device Authorization“)

@@ -1621,7 +1621,9 @@ async function saveContext(gameId) {
   const sys = sysById(game.system) || switchSystem();
   const rom = await romm.romForLocal(sys, game);
   if (!rom) throw new Error('Dieses Spiel wurde auf RomM nicht gefunden');
-  const titleId = savesMod.switchTitleId(path.basename(game.rom), path.dirname(game.rom), rom.fs_name, (rom.files || []).map((f) => f.file_name).join(' '));
+  // Titel-ID: Dateiname → RomM (Name oder zugeordnetes Update) → aus der NSP-Datei selbst
+  const titleId = savesMod.switchTitleId(path.basename(game.rom), path.dirname(game.rom), rom.fs_name, (rom.files || []).map((f) => f.file_name).join(' '))
+    || (await romm.switchTitleIdFor(sys, rom)).toUpperCase() || savesMod.nspTitleId(game.rom);
   const target = savesMod.edenSaveTarget(edenExe(), titleId);
   return { game, rom, titleId, target };
 }
@@ -1638,7 +1640,11 @@ ipcMain.handle('saves:forRom', async (_e, romId) => {
 ipcMain.handle('saves:installRom', async (_e, romId, saveId) => {
   if (launcher.isRunning()) throw new Error('Bitte erst das Spiel beenden');
   const rom = await romById(romId);
-  const titleId = savesMod.switchTitleId(rom.fs_name, (rom.files || []).map((f) => f.file_name).join(' '));
+  let titleId = savesMod.switchTitleId(rom.fs_name, (rom.files || []).map((f) => f.file_name).join(' ')) || (await romm.switchTitleIdFor(switchSystem(), rom)).toUpperCase();
+  if (!titleId) { // frisch heruntergeladen: aus der NSP-Datei lesen
+    const local = library.games.find((g) => g.type === 'rom' && g.system === 'switch' && require('./romm').findLocal(rom, [g]));
+    if (local) titleId = savesMod.nspTitleId(local.rom);
+  }
   const target = savesMod.edenSaveTarget(edenExe(), titleId);
   if (!target.ok) throw new Error(target.reason);
   const save = (await romm.saves(rom.id)).find((x) => x.id === saveId);

@@ -191,7 +191,7 @@ function isUpdateFile(rel) {
   if (parts.some((d) => UPDATE_DIR_RE.test(d))) return true;
   if (UPDATE_TAG_RE.test(file)) return true;
   if (/\[v[1-9]\d*\]/i.test(file)) return true; // Switch: Basisspiel = [v0]
-  const id = file.match(/\[(0100[0-9a-f]{12})\]/i); // Switch-Titel-ID: Basisspiel endet auf 000
+  const id = file.match(/\[(01[0-9a-f]{14})\]/i); // Switch-Titel-ID: Basisspiel endet auf 000
   return !!(id && !/000$/.test(id[1]));
 }
 

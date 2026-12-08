@@ -1393,3 +1393,29 @@ test('Spielstände über RomM: Eden-Benutzer finden, Spielstand einspielen (alte
     assert.strictEqual(fs.readFileSync(path.join(chk, 'save_data', 'system_data.bin'), 'utf8'), 'HUNDERT PROZENT');
   } finally { fake.close(); fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('RomM wie auf dem echten Server: Update ohne Titel-ID am Basisspiel (Geschwister), Firmware ausgeblendet, neuestes über [vNNN], Titel-ID für Spielstände', async () => {
+  const { RomM } = require('../src/main/romm');
+  const sv = require('../src/main/saves');
+  const fake = await require('./fake-romm').start({ aleServer: true });
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ags-aleserver-'));
+  try {
+    const romm = new RomM({ getConfig: () => ({ romm: { enabled: true, url: fake.url, token: 'rmm_test' } }), fetch: globalThis.fetch, cacheDir: dir });
+    const sys = { id: 'switch', name: 'Nintendo Switch' };
+    const list = await romm.listForSystem(sys, []);
+    assert.deepStrictEqual(list.roms.map((r) => r.name).sort(), ['Mario Kart 8 Deluxe', 'Super Smash Bros. Ultimate'], 'nur Spiele – kein Update-Eintrag, keine Firmware');
+    const smash = list.roms.find((r) => r.id === 101);
+    assert.deepStrictEqual(smash.extras.map((x) => [x.romId, x.version]), [[112, '13.0.5'], [113, '13.0.3']], 'neuestes zuerst');
+    assert.strictEqual(smash.titleId.toUpperCase(), '01006A800016E000');
+    assert.strictEqual((await romm.switchTitleIdFor(sys, fake.roms.find((r) => r.id === 101))).toUpperCase(), '01006A800016E000');
+    // Titel-ID direkt aus der NSP (PFS0 mit Ticket <Rights-ID>.tik)
+    const names = ['abc.nca\0', '01006A800016E0000000000000000005.tik\0', '01006A800016E0000000000000000005.cert\0'].join('');
+    const strTbl = Buffer.from(names, 'latin1');
+    const nsp = Buffer.alloc(16 + 3 * 24 + strTbl.length);
+    nsp.write('PFS0', 0, 'latin1'); nsp.writeUInt32LE(3, 4); nsp.writeUInt32LE(strTbl.length, 8);
+    strTbl.copy(nsp, 16 + 3 * 24);
+    fs.writeFileSync(path.join(dir, 'Super Smash Bros Ultimate.nsp'), nsp);
+    assert.strictEqual(sv.nspTitleId(path.join(dir, 'Super Smash Bros Ultimate.nsp')), '01006A800016E000');
+    assert.strictEqual(sv.nspTitleId(path.join(dir, 'kein.xci')), '');
+  } finally { fake.close(); fs.rmSync(dir, { recursive: true, force: true }); }
+});
