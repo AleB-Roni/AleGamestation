@@ -22,7 +22,23 @@ const MODELS = {
   ps1: { f: 'ps1' },
   ps2: { f: 'ps2', ry: Math.PI / 2 },
   gc: { f: 'gamecube', k: 0.85 },
-  md: { f: 'megadrive' }
+  md: { f: 'megadrive' },
+  nes: { f: 'nes' },
+  nds: { f: 'nds', k: 0.9, dark: ['Tela', 'Texto'] },
+  switch2: { f: 'switch2', rx: Math.PI / 2, ry: -Math.PI / 2, k: 1.1 },
+  wii: { f: 'wii', k: 0.9 },
+  psp: { f: 'psp', k: 1.05 },
+  '3ds': { f: '3ds', k: 0.9 },
+  gb: { f: 'gb', ry: Math.PI / 2, k: 0.85 },
+  gbc: { f: 'gbc', k: 0.85 },
+  dc: { f: 'dc' },
+  saturn: { f: 'saturn' },
+  x360: { f: 'x360', k: 0.95 },
+  ps3: { f: 'ps3' },
+  wiiu: { f: 'wiiu' },
+  vita: { f: 'vita', k: 1.05 },
+  sms: { f: 'sms' },
+  xbox: { f: 'xbox' }
 };
 
 const still = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -137,38 +153,67 @@ function collectTextures(o) {
   });
 }
 
-// ---------- Konsolen ohne 3D-Modell: Foto/Logo als schwebende Tafel ----------
-function imagePlane(item) {
+// ---------- Konsolen ohne fertiges Modell: selbst gebautes 3D-Gehäuse (abgerundet, Konsolenfarbe, Namensschild, Schacht, Anschlüsse) ----------
+function roundedBox(w, h, d, r) {
+  const sh = new THREE.Shape();
+  sh.moveTo(-w / 2 + r, -d / 2); sh.lineTo(w / 2 - r, -d / 2); sh.quadraticCurveTo(w / 2, -d / 2, w / 2, -d / 2 + r);
+  sh.lineTo(w / 2, d / 2 - r); sh.quadraticCurveTo(w / 2, d / 2, w / 2 - r, d / 2); sh.lineTo(-w / 2 + r, d / 2);
+  sh.quadraticCurveTo(-w / 2, d / 2, -w / 2, d / 2 - r); sh.lineTo(-w / 2, -d / 2 + r); sh.quadraticCurveTo(-w / 2, -d / 2, -w / 2 + r, -d / 2);
+  const g = new THREE.ExtrudeGeometry(sh, { depth: h, bevelEnabled: true, bevelThickness: r * 0.6, bevelSize: r * 0.5, bevelSegments: 4, curveSegments: 8 });
+  g.rotateX(-Math.PI / 2); g.translate(0, 0, 0); g.computeVertexNormals();
+  return g;
+}
+function genericConsole(item) {
   const g = new THREE.Group();
-  const make = (tex, aspect) => {
-    tex.colorSpace = THREE.SRGBColorSpace;
-    const w = aspect >= 1 ? 1.6 : 1.6 * aspect; const h = aspect >= 1 ? 1.6 / aspect : 1.6;
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: tex, transparent: true, alphaTest: 0.08, side: THREE.DoubleSide, roughness: 0.6 }));
-    m.position.y = h / 2; m.castShadow = true;
-    g.add(m); R.textures.add(tex);
-    if (R.style === 'pixel') pixelate(tex, true);
-  };
-  const fallback = () => {
-    const c = document.createElement('canvas'); c.width = 256; c.height = 160;
-    const x = c.getContext('2d');
-    x.fillStyle = item.color || '#444'; x.beginPath(); x.roundRect(4, 4, 248, 152, 22); x.fill();
-    x.fillStyle = 'rgba(255,255,255,.92)'; x.font = 'bold 44px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
-    x.fillText(String(item.label || '').slice(0, 10), 128, 80);
-    make(new THREE.CanvasTexture(c), 256 / 160);
-  };
-  if (item.image) {
-    new THREE.TextureLoader().load(item.image, (t) => make(t, (t.image.width || 1) / (t.image.height || 1)), undefined, fallback);
-  } else fallback();
+  const color = new THREE.Color(item.color || '#4a4a5a');
+  const dark = color.clone().multiplyScalar(0.35);
+  const isAdd = item.key === 'add';
+  const W = 1.55; const H = 0.36; const D = 1.05;
+  const body = new THREE.Mesh(roundedBox(W, H, D, 0.08), new THREE.MeshStandardMaterial({ color, metalness: 0.15, roughness: 0.45 }));
+  body.castShadow = true; body.receiveShadow = true; g.add(body);
+  // Deckel-Platte oben (etwas dunkler) mit Schacht
+  const top = new THREE.Mesh(roundedBox(W * 0.86, 0.05, D * 0.62, 0.05), new THREE.MeshStandardMaterial({ color: color.clone().multiplyScalar(0.7), roughness: 0.5 }));
+  top.position.set(0, H + 0.04, -D * 0.1); top.castShadow = true; g.add(top);
+  const slot = new THREE.Mesh(new THREE.BoxGeometry(W * 0.5, 0.03, 0.09), new THREE.MeshStandardMaterial({ color: '#0b0b10', roughness: 0.8 }));
+  slot.position.set(0, H + 0.1, -D * 0.12); g.add(slot);
+  // Namensschild vorne
+  const label = textTexture(512, 128, (x, w, h) => {
+    x.fillStyle = '#' + dark.getHexString(); x.fillRect(0, 0, w, h);
+    x.fillStyle = 'rgba(255,255,255,.95)'; x.font = 'bold 64px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+    let t = isAdd ? '+  Neue Konsole' : String(item.label || ''); while (t.length > 3 && x.measureText(t).width > w - 40) t = t.slice(0, -1);
+    x.fillText(t, w / 2, h / 2 + 4);
+  });
+  R.textures.add(label);
+  const plate = new THREE.Mesh(new THREE.PlaneGeometry(W * 0.62, W * 0.62 / 4), new THREE.MeshStandardMaterial({ map: label, roughness: 0.35, metalness: 0.1 }));
+  plate.position.set(-W * 0.08, H * 0.52, D / 2 + 0.051); g.add(plate);
+  // eigenes Logo (Einstellungen → Konsole → Logo) oben drauf
+  if (item.image && !/consoles\//.test(item.image)) {
+    new THREE.TextureLoader().load(item.image, (t) => {
+      t.colorSpace = THREE.SRGBColorSpace; R.textures.add(t);
+      const a = (t.image.width || 1) / (t.image.height || 1);
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(0.5 * a, 0.5), new THREE.MeshStandardMaterial({ map: t, transparent: true, alphaTest: 0.05 }));
+      m.rotation.x = -Math.PI / 2; m.position.set(0, H + 0.075, D * 0.15); g.add(m);
+    });
+  }
+  // Power-Knopf, Lämpchen, zwei Controller-Anschlüsse
+  const btn = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.04, 24), new THREE.MeshStandardMaterial({ color: '#d9d9e0', roughness: 0.3 }));
+  btn.rotation.x = Math.PI / 2; btn.position.set(W * 0.36, H * 0.55, D / 2 + 0.06); g.add(btn);
+  const led = new THREE.Mesh(new THREE.SphereGeometry(0.022, 12, 8), new THREE.MeshBasicMaterial({ color: isAdd ? '#22d3ee' : '#ff3b3b' }));
+  led.position.set(W * 0.27, H * 0.55, D / 2 + 0.06); g.add(led);
+  for (const x of [-W * 0.3, -W * 0.14]) {
+    const port = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.07, 0.03), new THREE.MeshStandardMaterial({ color: '#111116', roughness: 0.7 }));
+    port.position.set(x, H * 0.2, D / 2 + 0.05); g.add(port);
+  }
   return g;
 }
 
 function buildPivot(item, i) {
   const p = new THREE.Group(); p.userData.i = i;
   const m = MODELS[item.key];
-  if (!m) { p.add(imagePlane(item)); return p; }
+  if (!m) { p.add(genericConsole(item)); return p; }
   loadModel(m.f).then((src) => {
     if (!R || R.pivots[i] !== p) return;
-    if (!src) { p.add(imagePlane(item)); return; }
+    if (!src) { p.add(genericConsole(item)); return; }
     const o = src.clone(true);
     if (m.rx) o.rotation.x = m.rx;
     if (m.ry) o.rotation.y = m.ry;
@@ -180,6 +225,10 @@ function buildPivot(item, i) {
     o.traverse((n) => {
       if (!n.isMesh) return;
       n.castShadow = true; n.receiveShadow = true;
+      // Bildschirme mit Platzhalter-Text (z.B. „Blender“) dunkel und spiegelnd machen
+      if (m.dark && n.material && m.dark.includes(n.material.name)) {
+        n.material = new THREE.MeshStandardMaterial({ color: '#0b0d14', metalness: 0.2, roughness: 0.15 });
+      }
       if (m.tint && n.material && !n.material.userData.tinted) {
         n.material = n.material.clone(); n.material.userData.tinted = true;
         n.material.color = new THREE.Color(m.tint); n.material.roughness = 0.55;

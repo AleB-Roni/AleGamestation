@@ -1,11 +1,13 @@
 3D-Modelle der Konsolen (Theme „Schwebend“, src/renderer/models/)
 Von Sketchfab, zum Herunterladen freigegeben unter Creative-Commons-Lizenzen. Für AleGamestation verkleinert
-(Texturen als WebP, Geometrie vereinfacht); das Nintendo-64-Modell wurde dunkelgrau eingefärbt.
+(Texturen als WebP, Geometrie vereinfacht); das Nintendo-64-Modell wurde dunkelgrau eingefärbt,
+beim DS-Lite-Modell wurden die Platzhalter-Bildschirme abgedunkelt. Konsolen ohne Modell bekommen ein
+selbst erzeugtes 3D-Gehäuse in ihrer Farbe.
 
 switch.glb    „Nintendo Switch“ von Smoggybeard – CC BY-NC-SA 4.0
               https://sketchfab.com/3d-models/nintendo-switch-b30e0a74899b4f9baf030d02f45ab599
-snes.glb      „Super Nintendo Game Console“ von Laser Design – CC BY-NC 4.0
-              https://sketchfab.com/3d-models/super-nintendo-game-console-1a6e9379d2de450c84523846668ef082
+snes.glb      „Super Nintendo Entertainment System (SNES)“ von lazercar – CC BY 4.0
+              https://sketchfab.com/3d-models/super-nintendo-entertainment-system-snes-afada878d0b2450fa50bbb2bbb98e01d
 n64.glb       „N64“ von eleksri0 – CC BY 4.0
               https://sketchfab.com/3d-models/n64-9e8ae956b60946638b2b7ccd24431d5e
 gba.glb       „GameBoy Advance“ von N4B1L Nassir – CC BY 4.0
@@ -18,6 +20,38 @@ gamecube.glb  „Nintendo Gamecube Test“ von SiulLunar – CC BY 4.0
               https://sketchfab.com/3d-models/nintendo-gamecube-test-ff244730d22e4581a3f505201e63925e
 megadrive.glb „Sega_Genesis“ von kaveshkoli3 – CC BY 4.0
               https://sketchfab.com/3d-models/sega-genesis-d1487aa8b216490ba7c414b95531479e
+nes.glb       „NES Console“ von Mark – CC BY 4.0
+              https://sketchfab.com/3d-models/nes-console-be009d7934d44512966b4fde47f63a19
+nds.glb       „Nintendo Ds Lite“ von Thi3d – CC BY 4.0
+              https://sketchfab.com/3d-models/nintendo-ds-lite-91addaf07dca4b0baa8219888c684431
+3ds.glb       „Nintendo 3DS XL“ von Keita-sama – CC BY 4.0
+              https://sketchfab.com/3d-models/nintendo-3ds-xl-7ae615e8687a4030b4a24b30ad1425d7
+gb.glb        „Nintendo Gameboy DMG-01 3D Scan“ von stevencmutter – CC BY-NC-ND 4.0
+              https://sketchfab.com/3d-models/nintendo-gameboy-dmg-01-3d-scan-26144110dbbe469cb87ce3a055b5c0df
+gbc.glb       „Game Boy Color“ von MaximePages – CC BY 4.0
+              https://sketchfab.com/3d-models/game-boy-color-277998bca398436faaece92470d93372
+wii.glb       „Nintendo Wii“ von libblekibble – CC BY 4.0
+              https://sketchfab.com/3d-models/nintendo-wii-258447f719e84a2ca8b245d3d823c9ec
+wiiu.glb      „Nintendo Wii U“ von joshuagoldenburgh – CC BY 4.0
+              https://sketchfab.com/3d-models/nintendo-wii-u-2b1d5f3a3c1e4ee59cd40d50ba1e2922
+switch2.glb   „Nintendo Switch 2 Realistic 3D Model“ von NAIT Studio – CC BY 4.0
+              https://sketchfab.com/3d-models/nintendo-switch-2-realistic-3d-model-03e83c4832fc4cdcacb7724937509908
+sms.glb       „Spielekonsole Sega Master System II“ von Deutsches Museum | Digital – CC BY-SA 4.0
+              https://sketchfab.com/3d-models/spielekonsole-sega-master-system-ii-e473ae77bd024a95889bb8bb1810bda1
+saturn.glb    „Sega Saturn“ von milkmanfromhell – CC BY 4.0
+              https://sketchfab.com/3d-models/sega-saturn-9b9e7ed7d627483493121f5a81a04748
+dc.glb        „Sega Dreamcast“ von Zerescas – CC BY 4.0
+              https://sketchfab.com/3d-models/sega-dreamcast-f82d99e4739e42f4abfc37cb97918cfc
+ps3.glb       „PS3 Slim“ von Vasily – CC BY 4.0
+              https://sketchfab.com/3d-models/ps3-slim-2341abe39eb74249b6e5869d0f740f84
+psp.glb       „Psp Handheld Console“ von Ryan_Nein – CC BY 4.0
+              https://sketchfab.com/3d-models/psp-handheld-console-db8c125291314639a32de8dfb66b33fa
+vita.glb      „PS Vita“ von Knighthart – CC BY 4.0
+              https://sketchfab.com/3d-models/ps-vita-82251a953fa14b6fae0f1cffc672f16b
+xbox.glb      „XBOX (first generation)“ von Zul Hernández – CC BY 4.0
+              https://sketchfab.com/3d-models/xbox-first-generation-c586f9956989480fb14f11447fb1d42c
+x360.glb      „XBox 360 (Black)“ von Rob Bryant, Jr – CC BY 4.0
+              https://sketchfab.com/3d-models/xbox-360-black-3d-model-by-rob-bryant-jr-f65ac4721fd34dd8a8b63adfa712f5b8
 
 Lizenzen: https://creativecommons.org/licenses/by/4.0/ · https://creativecommons.org/licenses/by-nc/4.0/ ·
 https://creativecommons.org/licenses/by-nc-sa/4.0/

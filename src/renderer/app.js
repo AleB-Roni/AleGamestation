@@ -513,8 +513,11 @@
     const items = App.sections[si].items.map((it) => {
       if (it.kind !== 'system') return { key: 'add', label: '+ Neu', color: '#3a3350' };
       const s = it.system;
-      const key = ConsoleIcons.keyFor(s.id, s.name);
-      const photo = (window.CONSOLE_PHOTOS || []).includes(key) ? `consoles/${key}.webp` : '';
+      // Switch 2 hat ein eigenes Modell (keyFor kennt nur „switch“)
+      const tag = `${s.id} ${s.name} ${s.short}`;
+      const key = /switch\s*2/i.test(tag) ? 'switch2' : /wii\s*u/i.test(tag) ? 'wiiu' : ConsoleIcons.keyFor(s.id, s.name);
+      const pk = key === 'switch2' ? 'switch' : key;
+      const photo = (window.CONSOLE_PHOTOS || []).includes(pk) ? `consoles/${pk}.webp` : '';
       return { key, label: s.short, color: s.color, image: s.logo || photo };
     });
     const focusHere = App.focus.s === si;
