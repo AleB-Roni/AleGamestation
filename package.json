@@ -12,12 +12,15 @@
     "test": "node --test \"test/**/*.test.js\"",
     "dist": "electron-builder --win --publish never",
     "release": "electron-builder --win --publish always",
-    "icons": "node scripts/build-icons.js"
+    "icons": "node scripts/build-icons.js",
+    "build:3d": "esbuild scripts/carousel3d/src.js --bundle --minify --format=iife --legal-comments=eof --outfile=src/renderer/vendor/carousel3d.js"
   },
   "devDependencies": {
     "electron": "^44.0.0",
     "electron-builder": "^26.0.0",
-    "lucide-static": "^1.60.0"
+    "esbuild": "^0.24.0",
+    "lucide-static": "^1.60.0",
+    "three": "^0.169.0"
   },
   "build": {
     "appId": "de.alegamestation.app",

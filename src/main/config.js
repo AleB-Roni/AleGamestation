@@ -63,6 +63,12 @@ const DEFAULT_CONFIG = {
     accentColor: '#7c5cff',
     // Farbthema: midnight | aurora | ocean | sunset | synthwave | graphite
     theme: 'midnight',
+    // Theme der Oberfläche: 'standard' (flache Kacheln) oder 'floating' (schwebende Kacheln, 3D-Konsolen-Karussell)
+    layoutTheme: 'standard',
+    // 3D-Konsolen im Theme „Schwebend“: 'pixel' (Retro-Pixel-Stil), 'normal' (glatt) oder 'off' (Karten statt 3D)
+    console3d: 'pixel',
+    // Größe der 3D-Konsolen (0.7 … 1.5)
+    console3dSize: 1,
     // Maus: Rechtsklick geht zurück (Seitentasten zurück/vor funktionieren immer)
     rightClickBack: true,
     // Spiele-Raster: Sortierung (name | recent | playtime | system) und Filter (all | favorites | played | unplayed)

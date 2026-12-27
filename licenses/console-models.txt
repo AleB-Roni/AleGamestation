@@ -1,0 +1,25 @@
+3D-Modelle der Konsolen (Theme „Schwebend“, src/renderer/models/)
+Von Sketchfab, zum Herunterladen freigegeben unter Creative-Commons-Lizenzen. Für AleGamestation verkleinert
+(Texturen als WebP, Geometrie vereinfacht); das Nintendo-64-Modell wurde dunkelgrau eingefärbt.
+
+switch.glb    „Nintendo Switch“ von Smoggybeard – CC BY-NC-SA 4.0
+              https://sketchfab.com/3d-models/nintendo-switch-b30e0a74899b4f9baf030d02f45ab599
+snes.glb      „Super Nintendo Game Console“ von Laser Design – CC BY-NC 4.0
+              https://sketchfab.com/3d-models/super-nintendo-game-console-1a6e9379d2de450c84523846668ef082
+n64.glb       „N64“ von eleksri0 – CC BY 4.0
+              https://sketchfab.com/3d-models/n64-9e8ae956b60946638b2b7ccd24431d5e
+gba.glb       „GameBoy Advance“ von N4B1L Nassir – CC BY 4.0
+              https://sketchfab.com/3d-models/gameboy-advance-1f0cec299147469f8f856c6fb8867c30
+ps1.glb       „Playstation 1“ von Ceki – CC BY 4.0
+              https://sketchfab.com/3d-models/playstation-1-96bed8283f2940d7bb4b1866ab0637a2
+ps2.glb       „PlayStation 2“ von Artem P – CC BY 4.0
+              https://sketchfab.com/3d-models/playstation-2-99d0c0c7f024430ca1c6179a07d85ffa
+gamecube.glb  „Nintendo Gamecube Test“ von SiulLunar – CC BY 4.0
+              https://sketchfab.com/3d-models/nintendo-gamecube-test-ff244730d22e4581a3f505201e63925e
+megadrive.glb „Sega_Genesis“ von kaveshkoli3 – CC BY 4.0
+              https://sketchfab.com/3d-models/sega-genesis-d1487aa8b216490ba7c414b95531479e
+
+Lizenzen: https://creativecommons.org/licenses/by/4.0/ · https://creativecommons.org/licenses/by-nc/4.0/ ·
+https://creativecommons.org/licenses/by-nc-sa/4.0/
+
+3D-Darstellung: three.js (MIT-Lizenz, https://threejs.org) – gebündelt in src/renderer/vendor/carousel3d.js

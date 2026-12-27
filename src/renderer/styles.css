@@ -583,3 +583,47 @@ html.windowed #topbar #updateBadge, html.windowed #topbar .debug-badge { -webkit
 .wz-tips { margin: 6px 0 0; padding-left: 20px; line-height: 1.6; }
 .modal.wizard input[type=text] { font: inherit; color: var(--text); background: rgba(255,255,255,.06); border: 1px solid var(--line); border-radius: 10px; padding: 9px 12px; }
 .modal.wizard input[type=text]:focus { outline: 2px solid var(--accent-2); }
+
+/* ---------- Theme „Schwebend“: Kacheln schweben leicht, Licht und Schatten, 3D-Konsolen-Karussell ---------- */
+@keyframes agsBob { 0%, 100% { translate: 0 0; } 50% { translate: 0 -7px; } }
+html.theme-floating .card { animation: agsBob 4.2s ease-in-out infinite; box-shadow: 0 22px 34px -14px rgba(0,0,0,0.75), 0 0 0 1px rgba(255,255,255,0.05); }
+html.theme-floating .card:nth-child(3n+1) { animation-delay: -1.4s; animation-duration: 4.6s; }
+html.theme-floating .card:nth-child(3n+2) { animation-delay: -2.7s; animation-duration: 3.9s; }
+html.theme-floating .card::before { content: ''; position: absolute; inset: 0; z-index: 3; pointer-events: none; border-radius: inherit;
+  background: linear-gradient(150deg, rgba(255,255,255,0.20) 0%, rgba(255,255,255,0.04) 32%, transparent 55%); }
+html.theme-floating .card.selected { transform: scale(1.1) translateY(-10px); outline-color: color-mix(in srgb, var(--accent) 70%, #fff);
+  box-shadow: 0 40px 50px -18px rgba(0,0,0,0.85), 0 0 60px color-mix(in srgb, var(--accent) 60%, transparent); }
+html.theme-floating .tab.active { background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 55%, #22d3ee));
+  color: #fff; box-shadow: 0 10px 30px color-mix(in srgb, var(--accent) 55%, transparent); }
+html.theme-floating #tabList { box-shadow: 0 18px 40px -18px rgba(0,0,0,0.8); }
+@media (prefers-reduced-motion: reduce) { html.theme-floating .card { animation: none; } }
+
+/* 3D-Karussell der Emulatoren-Übersicht: Bühne oben, darunter die Konsolen als kleine Leiste */
+.shelf.carousel3d { margin-bottom: 0; }
+.shelf.carousel3d .c3d-stage { position: relative; height: max(15rem, calc(100vh - 25rem)); margin: 0 -2.8rem; }
+.shelf.carousel3d .c3d-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.shelf.carousel3d .shelf-items { gap: 0.7rem; padding: 0.4rem 0.8rem 1rem; flex-wrap: nowrap; }
+.shelf.carousel3d .card { flex: 0 0 auto; aspect-ratio: auto; height: auto; min-width: 6rem; border-radius: 999px; animation: none; }
+html.theme-floating .shelf.carousel3d .card::before { display: none; }
+.shelf.carousel3d .card .sys-tile, .shelf.carousel3d .card .placeholder { padding: 0.5rem 1rem; height: auto; display: block; text-align: center; background: var(--panel); }
+.shelf.carousel3d .card .sys-tile > :not(.sys-short), .shelf.carousel3d .card .placeholder .ph-icon, .shelf.carousel3d .card .placeholder .ph-sys, .shelf.carousel3d .card .card-actions { display: none; }
+.shelf.carousel3d .card .sys-short, .shelf.carousel3d .card .ph-name { max-width: none; font-size: 0.9rem; font-weight: 600; }
+.shelf.carousel3d .card.selected { transform: scale(1.08); background: var(--accent); }
+.shelf.carousel3d .card.selected .sys-tile, .shelf.carousel3d .card.selected .placeholder { background: transparent; color: #fff; }
+/* Schwebender Konsolenname über der gewählten Konsole */
+@keyframes c3dNameIn { from { opacity: 0; transform: translateY(18px) scale(0.92); filter: blur(6px); } to { opacity: 1; transform: none; filter: none; } }
+@keyframes c3dNameBob { 0%, 100% { translate: 0 0; } 50% { translate: 0 -8px; } }
+.c3d-name { position: absolute; left: 0; right: 0; top: 6%; z-index: 2; text-align: center; pointer-events: none; animation: c3dNameBob 4s ease-in-out infinite; }
+.c3d-name span { display: block; font-size: clamp(1.6rem, 3.4vw, 3rem); font-weight: 800; letter-spacing: 0.01em; color: #fff;
+  text-shadow: 0 0 24px color-mix(in srgb, var(--accent) 80%, transparent), 0 6px 18px rgba(0,0,0,0.7); }
+.c3d-name small { display: block; margin-top: 0.2rem; font-size: 0.95rem; color: var(--muted); }
+.c3d-name.show span, .c3d-name.show small { animation: c3dNameIn 0.55s cubic-bezier(.2,.8,.2,1) both; }
+.c3d-name.show small { animation-delay: 0.08s; }
+@media (prefers-reduced-motion: reduce) { .c3d-name, .c3d-name.show span, .c3d-name.show small { animation: none; } }
+/* Karussell an: Kopfbereich ausblenden (der Name schwebt über der Konsole), Bühne bekommt den Platz */
+#home.c3d-on #hero { display: none; }
+#home.c3d-on .shelf.carousel3d .c3d-stage { height: max(16rem, calc(100vh - 17rem)); }
+.shelf.carousel3d .shelf-items { padding-left: 2rem; padding-right: 2rem; }
+.shelf.carousel3d .shelf-title { display: none; }
+.shelf.carousel3d .card:first-child { margin-left: auto; }
+.shelf.carousel3d .card:last-child { margin-right: auto; }

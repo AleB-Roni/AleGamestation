@@ -14,7 +14,7 @@ if (linuxOs.isOS() && !process.argv.some((a) => a.startsWith('--ozone-platform')
   app.exit(0);
   process.exit(0);
 }
-protocol.registerSchemesAsPrivileged([{ scheme: 'agsromm', privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
+protocol.registerSchemesAsPrivileged([{ scheme: 'agsromm', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } }]);
 const fs = require('fs');
 const path = require('path');
 const { ConfigStore, DEFAULT_CONFIG } = require('./config');
@@ -1982,7 +1982,18 @@ app.whenReady().then(async () => {
   store.load();
   protocol.handle('agsromm', async (req) => {
     try {
-      const id = Number(new URL(req.url).pathname.replace(/^\/+/, ''));
+      const u = new URL(req.url);
+      // 3D-Modelle der Konsolen (Theme „Schwebend“): agsromm://model/<name>.glb aus renderer/models
+      if (u.host === 'model') {
+        const name = u.pathname.replace(/^\/+/, '');
+        // über fs lesen (funktioniert auch innerhalb von app.asar)
+        if (/^[a-z0-9-]+\.glb$/.test(name)) {
+          const buf = await fs.promises.readFile(path.join(__dirname, '..', 'renderer', 'models', name));
+          return new Response(buf, { headers: { 'content-type': 'model/gltf-binary', 'access-control-allow-origin': '*' } });
+        }
+        return new Response('', { status: 404 });
+      }
+      const id = Number(u.pathname.replace(/^\/+/, ''));
       const f = id ? await romm.coverFile(id) : '';
       if (f) return net.fetch(require('url').pathToFileURL(f).toString());
     } catch (err) { debug.warn('romm', 'Cover: ' + err.message); }

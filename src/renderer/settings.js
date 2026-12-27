@@ -310,6 +310,8 @@
         ], 'Für Emulatoren, bei denen im Vollbild die Taskleiste sichtbar bleibt (z.B. Switch). Wird danach immer wieder eingeblendet', { get: () => C().general.hideTaskbar || 'game' }),
         toggle('Oberfläche minimieren, während ein Spiel läuft', () => C().general, 'minimizeOnLaunch'),
         toggle('Nach Spielende zurück in die Oberfläche', () => C().general, 'refocusAfterGame'),
+        group('Theme'),
+        ...App.themeSettings(),
         group('Darstellung'),
         toggle('Konsolen als Foto zeigen', () => C().general, 'consolePhotos', 'Echte Konsolenfotos auf den Kacheln (sonst Umriss-Zeichnungen). Eigene Bilder: Einstellungen → Emulatoren → Konsolen & ROMs → Konsole → Logo', { get: () => C().general.consolePhotos !== false, rescan: true }),
         select('Farbthema', () => C().general, 'theme', [

@@ -135,6 +135,8 @@
     const g = App.cfg.general;
     document.documentElement.style.setProperty('--accent', g.accentColor || '#7c5cff');
     document.documentElement.dataset.theme = g.theme || 'midnight';
+    document.documentElement.classList.toggle('theme-floating', g.layoutTheme === 'floating');
+    if (window.Carousel3D) Carousel3D.configure({ style: g.console3d === 'normal' ? 'normal' : 'pixel', size: Number(g.console3dSize) || 1 });
     document.documentElement.classList.toggle('card-names', g.cardNames !== false);
     Input.configure({ rightClickBack: g.rightClickBack !== false });
     document.documentElement.style.setProperty('--scale', g.uiScale || 1);
@@ -145,6 +147,35 @@
     refreshGlyphs();
     $('#clock').classList.toggle('hidden', !g.showClock);
   }
+
+  // ---------------- Theme (Einstellungen → Allgemein → Theme und ☰ → Theme) ----------------
+  const THEMES = [{ value: 'standard', label: 'Standard' }, { value: 'floating', label: 'Schwebend (3D-Karussell)' }];
+  const STYLES3D = [{ value: 'pixel', label: 'Pixel (Retro)' }, { value: 'normal', label: 'Normal (glatt)' }, { value: 'off', label: 'Aus – Karten statt 3D' }];
+  const SIZES3D = [0.7, 0.8, 0.9, 1, 1.1, 1.2, 1.35, 1.5].map((v) => ({ value: v, label: Math.round(v * 100) + ' %' }));
+  const use3d = () => App.cfg.general.layoutTheme === 'floating' && App.cfg.general.console3d !== 'off' && !!window.Carousel3D && Carousel3D.supported();
+  App.themeSettings = function () {
+    const G = () => App.cfg.general;
+    return [
+      { type: 'select', label: 'Theme', desc: 'Schwebend: Kacheln schweben leicht und leuchten, Emulatoren als 3D-Konsolen-Karussell', options: THEMES,
+        get: () => G().layoutTheme || 'standard', set: (v) => { G().layoutTheme = v; } },
+      { type: 'select', label: '3D-Konsolen', desc: 'Nur im Theme „Schwebend“: Pixel = Retro-Look wie der Game Boy Advance, Normal = glatt und scharf (braucht mehr Grafikleistung)', options: STYLES3D,
+        get: () => G().console3d || 'pixel', set: (v) => { G().console3d = v; } },
+      { type: 'select', label: 'Größe der Konsolen', desc: 'Nur im 3D-Karussell', options: SIZES3D,
+        get: () => Number(G().console3dSize) || 1, set: (v) => { G().console3dSize = Number(v); } }
+    ];
+  };
+  function themeMenu() {
+    const apply = async () => { await App.save({ immediate: true }); if (App.view === 'home') renderHome(); };
+    App.menu({
+      title: 'Theme',
+      text: 'Wird gemerkt – auch unter Einstellungen → Allgemein → Theme.',
+      items: [
+        ...App.themeSettings().map((it) => ({ type: 'select', label: it.label, icon: it.label === 'Theme' ? 'eye' : 'gamepad', options: it.options, value: it.get(), onChange: (v) => { it.set(v); apply(); } })),
+        { label: 'Fertig', icon: 'check', action: () => App.closeMenu() }
+      ]
+    });
+  }
+  App.themeMenu = themeMenu;
 
   // ---------------- Tabs ----------------
   function buildTabs() {
@@ -280,7 +311,8 @@
         // Übersicht: alle Konsolen nebeneinander im Raster
         const sysItems = systems.map((x) => ({ kind: 'system', system: x }));
         sysItems.push({ kind: 'action', id: 'addSystem', title: 'Konsole hinzufügen', sub: 'Emulator + ROM-Ordner', icon: 'plus' });
-        secs.push({ title: `Konsolen & Emulatoren  ·  ${systems.length}`, layout: 'grid', cls: 'sysgrid', items: sysItems });
+        if (use3d() && systems.length && !App.moveSystem) secs.push({ title: `Konsolen & Emulatoren  ·  ${systems.length}`, layout: 'strip', cls: 'sysgrid carousel3d', carousel: true, items: sysItems });
+        else secs.push({ title: `Konsolen & Emulatoren  ·  ${systems.length}`, layout: 'grid', cls: 'sysgrid', items: sysItems });
       } else if (open.standalone) {
         secs.push({ title: `${open.name} – noch keiner Konsole zugeordnet`, layout: 'grid', console: open,
           items: [{ kind: 'action', id: 'sysMenu', title: open.short, sub: 'Als Konsole einrichten / starten', icon: 'settings' }],
@@ -415,6 +447,7 @@
       if (sec.console) secEl.appendChild(consoleBanner(sec.console));
       secEl.appendChild(el('h3', 'shelf-title', esc(sec.title) + (sec.more ? ` <small>+${sec.more - 30} weitere</small>` : '')));
       if (sec.note) secEl.appendChild(el('div', 'shelf-empty', esc(sec.note)));
+      if (sec.carousel) secEl.appendChild(el('div', 'c3d-stage', '<div class="c3d-name"><span></span><small></small></div>'));
       const row = el('div', 'shelf-items' + (sec.wide ? ' wide' : ''));
       sec.items.forEach((item, ii) => {
         const card = el('div', 'card ' + (item.kind === 'system' ? 'system-card' : item.kind === 'action' ? 'action-card' : ''));
@@ -442,11 +475,48 @@
       secEl.appendChild(row);
       wrap.appendChild(secEl);
     });
+    attachCarousel();
     if (sameTab) {
       wrap.scrollTop = keepTop;
       [...wrap.children].forEach((sec, i) => { const r = sec.querySelector('.shelf-items'); if (r && keepLeft[i]) r.scrollLeft = keepLeft[i]; });
     }
     updateFocus(!sameTab);
+  }
+
+  /** 3D-Konsolen-Karussell (Theme „Schwebend“) in die Bühne der Emulatoren-Übersicht setzen */
+  function attachCarousel() {
+    const si = App.sections.findIndex((x) => x.carousel);
+    const stage = si >= 0 && $('#grid').children[si] && $('#grid').children[si].querySelector('.c3d-stage');
+    $('#home').classList.toggle('c3d-on', !!stage);
+    if (!stage) { if (window.Carousel3D) Carousel3D.detach(); return; }
+    const items = App.sections[si].items.map((it) => {
+      if (it.kind !== 'system') return { key: 'add', label: '+ Neu', color: '#3a3350' };
+      const s = it.system;
+      const key = ConsoleIcons.keyFor(s.id, s.name);
+      const photo = (window.CONSOLE_PHOTOS || []).includes(key) ? `consoles/${key}.webp` : '';
+      return { key, label: s.short, color: s.color, image: s.logo || photo };
+    });
+    const focusHere = App.focus.s === si;
+    Carousel3D.attach(stage, items, {
+      index: focusHere ? App.focus.i : 0, jump: App._carouselTab !== App.tabIndex,
+      onPick: (i) => { if (App.focus.s === si && App.focus.i === i) activate(); else setFocus(si, i); }
+    });
+    App._carouselTab = App.tabIndex;
+    carouselName(stage, focusHere ? App.focus.i : 0);
+  }
+  /** Name der gewählten Konsole schwebt über ihr – bei jedem Wechsel neu eingeblendet */
+  function carouselName(stage, i) {
+    const box = stage && stage.querySelector('.c3d-name');
+    const sec = App.sections.find((x) => x.carousel);
+    const it = sec && sec.items[i];
+    if (!box || !it) return;
+    const name = it.kind === 'system' ? it.system.name : it.title;
+    const sub = it.kind === 'system' ? `${it.system.count} Spiele` : it.sub;
+    if (box.dataset.name === name) return;
+    box.dataset.name = name;
+    box.querySelector('span').textContent = name;
+    box.querySelector('small').textContent = sub || '';
+    box.classList.remove('show'); void box.offsetWidth; box.classList.add('show');
   }
 
   /** Kopf der Spieleseite einer Konsole: Foto, Name, Emulator, Anzahl, Zurück-Hinweis */
@@ -527,6 +597,8 @@
     if (card && card.classList.contains('card')) {
       card.classList.add('selected');
       followSelection(card, secEl, silent);
+      const stage = secEl.querySelector('.c3d-stage');
+      if (stage && window.Carousel3D) { Carousel3D.select(App.focus.i); carouselName(stage, App.focus.i); }
     }
     updateHero();
     renderHints();
@@ -1583,6 +1655,7 @@
           { label: 'Fernseher ausschalten', icon: 'power', action: async () => { App.closeMenu(); try { await api.haTv(false); } catch (e) { App.toast(String(e.message || e), 'error'); } } }
         ] : []),
         { label: 'Sortieren & Filtern …', icon: 'list', hint: SORTS.find((x) => x.value === sortMode()).label, action: () => { App.closeMenu(); arrangeMenu(); } },
+        { label: 'Theme …', icon: 'eye', hint: (THEMES.find((x) => x.value === (App.cfg.general.layoutTheme || 'standard')) || THEMES[0]).label.replace(/ \(.*\)/, ''), action: () => { App.closeMenu(); themeMenu(); } },
         ...(App.pcMode ? [{ label: 'Auf den Fernseher wechseln', icon: 'tv', hint: 'Konsolenmodus', action: async () => {
           App.closeMenu();
           if (await App.confirm('Auf den Fernseher wechseln?', 'AleGamestation startet neu – mit Fernseher, Bildschirm- und Tonumschaltung.', 'Wechseln')) api.startConsoleMode();
