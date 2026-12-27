@@ -1995,7 +1995,11 @@ app.whenReady().then(async () => {
       }
       const id = Number(u.pathname.replace(/^\/+/, ''));
       const f = id ? await romm.coverFile(id) : '';
-      if (f) return net.fetch(require('url').pathToFileURL(f).toString());
+      if (f) {
+        // mit CORS-Freigabe, damit das Cover auch als 3D-Textur (Spiele-Regal) verwendet werden darf
+        const r = await net.fetch(require('url').pathToFileURL(f).toString());
+        return new Response(r.body, { status: r.status, headers: { 'content-type': r.headers.get('content-type') || 'image/jpeg', 'access-control-allow-origin': '*' } });
+      }
     } catch (err) { debug.warn('romm', 'Cover: ' + err.message); }
     return new Response('', { status: 404 });
   });

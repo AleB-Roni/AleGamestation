@@ -112,6 +112,21 @@
     o.stop(t + 0.08);
   }
 
+  /** Kurzes Plastik-Klacken (Hüllen-Verschluss) */
+  function snap(at = 0, vol = 0.18, freq = 2600) {
+    const t = ctx.currentTime + at;
+    const len = Math.ceil(ctx.sampleRate * 0.05);
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 6);
+    const src = ctx.createBufferSource(); src.buffer = buf;
+    const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = freq; bp.Q.value = 2.5;
+    const g = ctx.createGain(); g.gain.value = vol;
+    src.connect(bp).connect(g).connect(master);
+    const send = ctx.createGain(); send.gain.value = 0.15; g.connect(send).connect(reverb);
+    src.start(t);
+  }
+
   // Pentatonik (D-Dur) für angenehme, nie schiefe Tonfolgen
   const SCALE = [1174.66, 1318.51, 1479.98, 1760.0, 1975.53];
 
@@ -159,6 +174,15 @@
     open() {
       air({ dur: 0.22, from: 1200, to: 4200, vol: 0.03 });
       bell(1318.51, { dur: 0.5, vol: 0.06, wet: 0.65 });
+    },
+    boxOpen() {
+      // Hülle fliegt heran (Luft), Verschluss klackt, Deckel schwingt auf, Disc/Modul glitzert
+      air({ dur: 0.45, from: 400, to: 2600, vol: 0.035, q: 0.9 });
+      snap(0.42, 0.2, 2400);
+      snap(0.47, 0.1, 3400);
+      air({ at: 0.45, dur: 0.5, from: 2500, to: 900, vol: 0.03, q: 1.4 });
+      snap(0.96, 0.12, 1800);
+      [1174.66, 1479.98, 1760, 2349.32].forEach((f, i) => bell(f, { at: 1.0 + i * 0.06, dur: 1.1, vol: 0.045, wet: 0.9, pan: i % 2 ? 0.25 : -0.25 }));
     }
   };
 
@@ -184,7 +208,8 @@
     launch: () => [523, 659, 784, 1047].forEach((f, i) => chip('square', f, f, 0.08, 0.04, i * 0.08)),
     startup: () => [392, 523, 659, 784].forEach((f, i) => chip('triangle', f, f, 0.15, 0.06, i * 0.12)),
     toggle: () => chip('square', 1500, 1500, 0.03, 0.03),
-    open: () => chip('square', 900, 1300, 0.06, 0.035)
+    open: () => chip('square', 900, 1300, 0.06, 0.035),
+    boxOpen: () => { chip('square', 300, 600, 0.12, 0.03); chip('square', 1800, 1800, 0.02, 0.05, 0.42); chip('square', 1400, 1400, 0.02, 0.04, 0.96); [523, 784, 1047].forEach((f, i) => chip('square', f, f, 0.07, 0.035, 1.0 + i * 0.07)); }
   };
 
   function play(name) {

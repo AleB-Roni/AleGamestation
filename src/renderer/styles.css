@@ -20,7 +20,7 @@
 }
 
 * { box-sizing: border-box; }
-html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--text); }
+html, body { margin: 0; height: 100%; overflow: clip; background: var(--bg); color: var(--text); }
 body {
   font-family: "Segoe UI Variable Display", "Segoe UI", "Inter", system-ui, -apple-system, sans-serif;
   -webkit-font-smoothing: antialiased;
@@ -627,3 +627,12 @@ html.theme-floating .shelf.carousel3d .card::before { display: none; }
 .shelf.carousel3d .shelf-title { display: none; }
 .shelf.carousel3d .card:first-child { margin-left: auto; }
 .shelf.carousel3d .card:last-child { margin-right: auto; }
+
+/* Spiele-Regal (Theme „Schwebend“, Spiele-Ansicht „Regal“): Kacheln sind nur noch Platzhalter, die Hüllen zeichnet WebGL darüber */
+#gridWrap .shelf3d-canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 3; }
+html.shelf3d .card.box3d { background: transparent; box-shadow: none; outline: none; animation: none; transform: none; overflow: visible; }
+html.shelf3d .card.box3d > *:not(.card-actions), html.shelf3d .card.box3d::before { visibility: hidden; }
+html.shelf3d .card.box3d .card-actions { z-index: 4; }
+html.shelf3d .shelf.grid .shelf-items { gap: 3.2rem 1.1rem; }
+html.shelf3d .shelf.strip .shelf-items { padding-bottom: 2.4rem; }
+html.shelf3d .shelf.grid .shelf-items { grid-template-columns: repeat(auto-fill, minmax(calc(var(--card-w) * 0.8), 1fr)); }

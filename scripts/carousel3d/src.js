@@ -296,3 +296,336 @@ function detach() {
 }
 
 window.Carousel3D = { supported, attach, select, configure, detach, hasModel: (k) => !!MODELS[k] };
+
+/* =====================================================================================
+ * Spiele-Regal: Spiele als 3D-Spielehüllen (Cover vorne, Rücken mit Titel) auf Regalbrettern.
+ * Die normalen Kacheln bleiben als unsichtbare Platzhalter im Raster (Steuerung, Maus, Scrollen wie gehabt);
+ * jede Hülle wird jedes Bild genau dort gezeichnet, wo ihre Kachel liegt.
+ *   Shelf3D.attach(container)   – Bühne über das Raster legen (#gridWrap), Kacheln: .card.box3d mit data-cover, data-key, data-color, data-name
+ *   Shelf3D.configure({ style }) – 'pixel' | 'normal'
+ *   Shelf3D.detach()
+ * ===================================================================================== */
+// Hüllen-Tiefe im Verhältnis zur Höhe (DVD-Hülle, CD-Hülle, Pappschachtel …)
+const BOX_DEPTH = {
+  ps2: 0.13, ps3: 0.12, gc: 0.12, wii: 0.12, switch: 0.09, xbox: 0.13, x360: 0.13, psp: 0.1, vita: 0.08, nds: 0.12, '3ds': 0.12,
+  ps1: 0.08, saturn: 0.08, dc: 0.08, pce: 0.08,
+  snes: 0.26, n64: 0.26, nes: 0.18, gb: 0.22, gbc: 0.22, gba: 0.24, md: 0.14, sms: 0.14
+};
+const BOX_ASPECT = { snes: 1.38, n64: 1.38, ps1: 1.1, saturn: 0.9, dc: 1.1, gb: 0.98, gbc: 0.98, gba: 0.98, switch: 0.62 }; // vor dem Laden des Covers
+
+let S = null;
+const coverCache = new Map(); // url → { p: Promise, tex, aspect }
+
+function paused(el) {
+  if (document.hidden || !el || !el.isConnected || !el.offsetParent) return true;
+  const run = document.getElementById('running');
+  return !!(run && !run.classList.contains('hidden'));
+}
+
+function shelfInit() {
+  const canvas = document.createElement('canvas');
+  canvas.className = 'shelf3d-canvas';
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'low-power' });
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  const scene = new THREE.Scene();
+  scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+  scene.environmentIntensity = 0.5;
+  const cam = new THREE.PerspectiveCamera(30, 1, 10, 10000);
+  const key = new THREE.DirectionalLight('#ffffff', 2.2); key.position.set(-0.4, 1, 0.9);
+  const hemi = new THREE.HemisphereLight('#c9bfff', '#0b0a18', 0.7);
+  const spot = new THREE.PointLight('#b4a6ff', 0, 0, 0); // folgt der gewählten Hülle
+  scene.add(key, hemi, spot);
+  S = {
+    canvas, renderer, scene, cam, spot, container: null, running: false, raf: 0, t0: 0, t: 0, style: 'pixel',
+    entries: new Map(), boards: [], geo: new THREE.BoxGeometry(1, 1, 1), w: 0, h: 0, pr: 0,
+    boardMat: new THREE.MeshStandardMaterial({ color: '#25223b', metalness: 0.35, roughness: 0.38 }),
+    edgeMat: new THREE.MeshBasicMaterial({ color: '#8f7bff' })
+  };
+}
+
+function loadCover(url) {
+  if (!coverCache.has(url)) {
+    const c = { tex: null, aspect: 0 };
+    const loader = new THREE.TextureLoader();
+    // Eigenes Protokoll mit CORS, lokale Dateien ohne
+    loader.crossOrigin = /^agsromm:|^https?:/.test(url) ? 'anonymous' : undefined;
+    c.p = new Promise((res) => loader.load(url, (t) => {
+      t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+      c.tex = t; c.aspect = Math.max(0.5, Math.min(1.7, (t.image.width || 2) / (t.image.height || 3)));
+      res(c);
+    }, undefined, () => res(c)));
+    coverCache.set(url, c);
+    if (coverCache.size > 400) { // älteste wieder freigeben
+      const [k, old] = coverCache.entries().next().value;
+      if (old.tex) old.tex.dispose();
+      coverCache.delete(k);
+    }
+  }
+  return coverCache.get(url);
+}
+
+function textTexture(w, h, draw) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  draw(c.getContext('2d'), w, h);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  return t;
+}
+function shade(hex, f) {
+  const c = new THREE.Color(hex || '#444'); c.multiplyScalar(f); return '#' + c.getHexString();
+}
+
+function makeEntry(card) {
+  const d = card.dataset;
+  const color = d.color || '#3a3a50';
+  const name = d.name || '';
+  const spine = textTexture(64, 512, (x, w, h) => {
+    const g = x.createLinearGradient(0, 0, w, 0);
+    g.addColorStop(0, shade(color, 0.55)); g.addColorStop(0.5, shade(color, 0.9)); g.addColorStop(1, shade(color, 0.55));
+    x.fillStyle = g; x.fillRect(0, 0, w, h);
+    x.save(); x.translate(w / 2, h - 18); x.rotate(-Math.PI / 2);
+    x.fillStyle = 'rgba(255,255,255,.93)'; x.font = 'bold 30px sans-serif'; x.textBaseline = 'middle';
+    let t = name; while (t.length > 3 && x.measureText(t).width > h - 90) t = t.slice(0, -2);
+    x.fillText(t === name ? t : t + '…', 0, 0);
+    x.restore();
+    x.fillStyle = 'rgba(0,0,0,.35)'; x.fillRect(0, 0, w, 54);
+    x.fillStyle = '#fff'; x.font = 'bold 18px sans-serif'; x.textAlign = 'center';
+    x.fillText(String(d.short || '').slice(0, 5), w / 2, 34);
+  });
+  const placeholder = textTexture(256, 384, (x, w, h) => {
+    const g = x.createLinearGradient(0, 0, w, h);
+    g.addColorStop(0, color); g.addColorStop(1, '#0d0d16');
+    x.fillStyle = g; x.fillRect(0, 0, w, h);
+    x.fillStyle = '#fff'; x.font = 'bold 28px sans-serif'; x.textAlign = 'center';
+    const words = name.split(/\s+/); let line = ''; let y = h * 0.45;
+    for (const wd of words) {
+      if (x.measureText(line + ' ' + wd).width > w - 30 && line) { x.fillText(line, w / 2, y); y += 34; line = wd; } else line = line ? line + ' ' + wd : wd;
+    }
+    x.fillText(line, w / 2, y);
+  });
+  const front = new THREE.MeshStandardMaterial({ map: placeholder, roughness: 0.42, metalness: 0.05, emissive: new THREE.Color('#7c5cff'), emissiveIntensity: 0 });
+  const back = new THREE.MeshStandardMaterial({ map: placeholder, color: '#5a5a66', roughness: 0.6 });
+  const side = new THREE.MeshStandardMaterial({ map: spine, roughness: 0.5 });
+  const cap = new THREE.MeshStandardMaterial({ color: shade(color, 0.45), roughness: 0.6 });
+  // Würfel-Seiten: +x, -x, +y, -y, +z (vorne), -z (hinten)
+  const mesh = new THREE.Mesh(S.geo, [side, side, cap, cap, front, back]);
+  const e = { card, mesh, front, back, spine, placeholder, s: 0, aspect: BOX_ASPECT[d.key] || 0.7, depth: BOX_DEPTH[d.key] || 0.13, url: '' };
+  if (d.cover) {
+    e.url = d.cover;
+    const c = loadCover(d.cover);
+    const apply = () => { if (c.tex) { front.map = c.tex; back.map = c.tex; front.needsUpdate = back.needsUpdate = true; e.aspect = c.aspect; } };
+    if (c.tex) apply(); else c.p.then(apply);
+  }
+  S.scene.add(mesh);
+  return e;
+}
+function dropEntry(e) {
+  if (OPEN && OPEN.e === e) shelfClose();
+  S.scene.remove(e.mesh);
+  e.spine.dispose(); e.placeholder.dispose();
+  for (const m of e.mesh.material) m.dispose();
+}
+
+function board(i) {
+  if (!S.boards[i]) {
+    const g = new THREE.Group();
+    const b = new THREE.Mesh(S.geo, S.boardMat);
+    const edge = new THREE.Mesh(S.geo, S.edgeMat);
+    g.add(b, edge); g.userData = { b, edge };
+    S.scene.add(g); S.boards[i] = g;
+  }
+  return S.boards[i];
+}
+
+function shelfFrame(now) {
+  if (!S || !S.running) return;
+  S.raf = requestAnimationFrame(shelfFrame);
+  const box = S.container;
+  if (paused(box)) { S.t0 = now; return; }
+  const dt = Math.min(0.05, (now - (S.t0 || now)) / 1000); S.t0 = now; S.t += dt;
+  const W = box.clientWidth; const H = box.clientHeight;
+  if (!W || !H) return;
+  const pr = S.style === 'pixel' ? 0.5 : Math.min(window.devicePixelRatio || 1, 1.5);
+  if (W !== S.w || H !== S.h || pr !== S.pr) {
+    S.w = W; S.h = H; S.pr = pr;
+    S.renderer.setPixelRatio(pr); S.renderer.setSize(W, H, false);
+    S.canvas.style.imageRendering = S.style === 'pixel' ? 'pixelated' : 'auto';
+    // Eine Welteinheit = ein Bildschirmpixel auf der Ebene z = 0
+    const D = (H / 2) / Math.tan(THREE.MathUtils.degToRad(15));
+    S.cam.aspect = W / H; S.cam.position.set(0, 0, D); S.cam.near = D / 20; S.cam.far = D * 4; S.cam.updateProjectionMatrix();
+  }
+  const cr = box.getBoundingClientRect();
+  const seen = new Set();
+  const rows = new Map();
+  let sel = null;
+  box.querySelectorAll('.card.box3d').forEach((card) => {
+    const r = card.getBoundingClientRect();
+    if (r.bottom < cr.top - 40 || r.top > cr.bottom + 40 || r.width < 4) return;
+    let e = S.entries.get(card);
+    if (e && e.url !== (card.dataset.cover || '')) { dropEntry(e); e = null; }
+    if (!e) { e = makeEntry(card); S.entries.set(card, e); }
+    seen.add(card);
+    const on = card.classList.contains('selected');
+    e.s += ((on ? 1 : 0) - e.s) * Math.min(1, dt * 9);
+    // Front in die Kachel einpassen, unten auf dem Brett stehend
+    let w = r.width; let h = w / e.aspect;
+    if (h > r.height) { h = r.height; w = h * e.aspect; }
+    const d = h * e.depth;
+    const cx = r.left + r.width / 2 - cr.left - W / 2;
+    const bottom = r.bottom - cr.top;
+    const m = e.mesh;
+    const k = 1 + e.s * 0.1;
+    m.scale.set(w * k, h * k, d * k);
+    m.position.set(cx, H / 2 - bottom + (h * k) / 2 + e.s * (10 + Math.sin(S.t * 1.7) * 4), -d / 2 + e.s * w * 0.55);
+    m.rotation.set(e.s * -0.04, e.s * Math.sin(S.t * 0.8) * 0.32, 0);
+    e.front.emissiveIntensity = e.s * 0.12;
+    if (on) sel = m;
+    // Regalbrett je Reihe
+    const sec = card.closest('.shelf');
+    const rk = (sec ? [...box.querySelectorAll('.shelf')].indexOf(sec) : 0) + ':' + Math.round(bottom / 8);
+    const row = rows.get(rk) || { l: Infinity, r: -Infinity, bottom, d: 0 };
+    row.l = Math.min(row.l, r.left - cr.left); row.r = Math.max(row.r, r.right - cr.left); row.d = Math.max(row.d, d); row.bottom = Math.max(row.bottom, bottom);
+    rows.set(rk, row);
+  });
+  for (const [card, e] of S.entries) if (!seen.has(card)) { dropEntry(e); S.entries.delete(card); }
+  let bi = 0;
+  for (const row of rows.values()) {
+    const g = board(bi++); g.visible = true;
+    const bw = row.r - row.l + 36; const bd = Math.max(40, row.d * 1.6 + 24);
+    g.position.set(row.l - 18 + bw / 2 - W / 2, H / 2 - row.bottom - 7, -row.d * 0.5);
+    g.userData.b.scale.set(bw, 14, bd);
+    g.userData.edge.scale.set(bw, 2.5, 2);
+    g.userData.edge.position.set(0, 5.5, bd / 2);
+  }
+  for (; bi < S.boards.length; bi++) S.boards[bi].visible = false;
+  if (OPEN) openFrame(dt);
+  else if (sel) { S.spot.intensity = 2.2; S.spot.position.set(sel.position.x, sel.position.y + sel.scale.y * 0.6, sel.position.z + 260); }
+  else S.spot.intensity = 0;
+  S.renderer.render(S.scene, S.cam);
+}
+
+function shelfAttach(container) {
+  if (!S) shelfInit();
+  S.container = container;
+  if (S.canvas.parentElement !== container) container.appendChild(S.canvas);
+  if (!S.running) { S.running = true; S.t0 = 0; S.raf = requestAnimationFrame(shelfFrame); }
+}
+function shelfDetach() {
+  if (!S) return;
+  S.running = false; cancelAnimationFrame(S.raf);
+  for (const e of S.entries.values()) dropEntry(e);
+  S.entries.clear();
+  if (S.canvas.parentElement) S.canvas.remove();
+}
+function shelfConfigure(o = {}) {
+  if (!S) shelfInit();
+  if (o.style) S.style = o.style;
+}
+
+// ---------- Spielstart: Hülle kommt nach vorn und klappt auf (Disc dreht sich / Modul steckt drin) ----------
+const CART = new Set(['snes', 'n64', 'nes', 'gb', 'gbc', 'gba', 'md', 'sms', 'nds', '3ds', 'switch', 'pce']);
+function discTexture() {
+  return textTexture(256, 256, (x, w) => {
+    const r = w / 2;
+    const g = x.createConicGradient ? x.createConicGradient(0, r, r) : null;
+    if (g) { ['#e8e8f0', '#b7f0ff', '#f6c6ff', '#fff7b0', '#c9ffd6', '#e8e8f0'].forEach((c, i, a) => g.addColorStop(i / (a.length - 1), c)); x.fillStyle = g; }
+    else x.fillStyle = '#dcdce6';
+    x.beginPath(); x.arc(r, r, r - 2, 0, Math.PI * 2); x.fill();
+    x.fillStyle = 'rgba(255,255,255,.35)'; x.beginPath(); x.arc(r, r, r * 0.34, 0, Math.PI * 2); x.fill();
+    x.globalCompositeOperation = 'destination-out'; x.beginPath(); x.arc(r, r, r * 0.14, 0, Math.PI * 2); x.fill();
+  });
+}
+function insideTexture() {
+  return textTexture(128, 192, (x, w, h) => {
+    const g = x.createLinearGradient(0, 0, w, h); g.addColorStop(0, '#2a2a33'); g.addColorStop(1, '#111117');
+    x.fillStyle = g; x.fillRect(0, 0, w, h);
+    x.strokeStyle = 'rgba(255,255,255,.08)'; x.lineWidth = 3; x.strokeRect(8, 8, w - 16, h - 16);
+  });
+}
+let OPEN = null;
+function shelfOpen(card) {
+  if (!S || !S.running) return Promise.resolve(false);
+  const e = S.entries.get(card);
+  if (!e) return Promise.resolve(false);
+  shelfClose();
+  const key = card.dataset.key || '';
+  const cart = CART.has(key);
+  const g = new THREE.Group();
+  const inside = insideTexture();
+  const inner = new THREE.MeshStandardMaterial({ map: inside, roughness: 0.7 });
+  const [side, , cap, , front, back] = e.mesh.material;
+  const body = new THREE.Mesh(S.geo, [side, side, cap, cap, inner, back]);
+  const hinge = new THREE.Group();
+  const lid = new THREE.Mesh(S.geo, [cap, cap, cap, cap, front, inner]);
+  hinge.add(lid); g.add(body, hinge);
+  let item; let spin = null;
+  if (cart) {
+    item = new THREE.Group();
+    const shell = new THREE.Mesh(S.geo, new THREE.MeshStandardMaterial({ color: '#8c8c96', roughness: 0.55 }));
+    const label = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshStandardMaterial({ map: front.map, roughness: 0.5 }));
+    item.add(shell, label); item.userData = { shell, label };
+  } else {
+    const dt = discTexture();
+    item = new THREE.Mesh(new THREE.CircleGeometry(0.5, 64), new THREE.MeshStandardMaterial({ map: dt, metalness: 0.85, roughness: 0.18, transparent: true }));
+    item.userData.tex = dt; spin = item;
+  }
+  g.add(item);
+  // Regal dahinter abdunkeln
+  const dim = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ color: '#05040b', transparent: true, opacity: 0, depthWrite: false }));
+  dim.scale.set(S.w * 3, S.h * 3, 1); dim.position.z = 70; dim.renderOrder = 1;
+  S.scene.add(dim);
+  S.scene.add(g);
+  e.mesh.visible = false;
+  OPEN = { e, g, body, hinge, lid, item, spin, cart, t: 0, inside, inner, dim };
+  return new Promise((res) => setTimeout(() => res(true), 1600));
+}
+function shelfClose() {
+  if (!OPEN) return;
+  S.scene.remove(OPEN.g); S.scene.remove(OPEN.dim); OPEN.dim.material.dispose();
+  OPEN.inside.dispose(); OPEN.inner.dispose();
+  if (OPEN.item.userData.tex) OPEN.item.userData.tex.dispose();
+  OPEN.e.mesh.visible = true;
+  OPEN = null;
+}
+const ease = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
+// pro Bild nach shelfFrame-Layout aufgerufen
+function openFrame(dt) {
+  const o = OPEN; if (!o) return;
+  if (!o.e.mesh.parent) { shelfClose(); return; }
+  o.t += dt;
+  const m = o.e.mesh;
+  // Größe der Hülle vorne in der Mitte: 62 % der Bildhöhe
+  const a = o.e.aspect; const H = S.h; const W = S.w;
+  let h = H * 0.6; let w = h * a; if (w > W * 0.34) { w = W * 0.34; h = w / a; }
+  const d = Math.max(h * o.e.depth, h * 0.07);
+  const p = ease(o.t / 0.45); // nach vorn fliegen
+  const q = ease((o.t - 0.4) / 0.55); // aufklappen
+  const from = m.position; const fs = m.scale;
+  o.dim.material.opacity = 0.6 * p;
+  const cw = fs.x + (w - fs.x) * p; const ch = fs.y + (h - fs.y) * p; const cd = fs.z + (d - fs.z) * p;
+  o.g.position.set(from.x * (1 - p) + p * w * 0.45, from.y * (1 - p) + p * H * 0.02, from.z * (1 - p) + p * 120);
+  o.g.rotation.set(0, p * 0.3 + Math.sin(o.t * 1.3) * 0.03 * q, 0);
+  const lidD = cd * 0.12;
+  o.body.scale.set(cw, ch, cd - lidD); o.body.position.set(0, 0, -lidD / 2);
+  o.hinge.position.set(-cw / 2, 0, cd / 2 - lidD);
+  o.lid.scale.set(cw, ch, lidD); o.lid.position.set(cw / 2, 0, lidD / 2);
+  o.hinge.rotation.y = -1.75 * q;
+  const zf = cd / 2 - lidD + 1;
+  if (o.cart) {
+    const { shell, label } = o.item.userData;
+    const iw = cw * 0.56; const ih = Math.min(ch * 0.62, iw * 1.1);
+    shell.scale.set(iw, ih, cd * 0.45);
+    label.scale.set(iw * 0.82, ih * 0.6);
+    label.position.set(0, ih * 0.08, cd * 0.225 + 0.5);
+    o.item.position.set(0, -ch * 0.05 + q * ch * 0.05, zf - cd * 0.2 + q * cd * 0.15);
+    o.item.rotation.set(0, 0, q * Math.sin(o.t * 2) * 0.03);
+  } else {
+    const r = Math.min(cw, ch) * 0.86;
+    o.item.scale.set(r, r, 1);
+    o.item.position.set(0, 0, zf + q * 6);
+    o.item.rotation.z -= dt * (1 + q * 9);
+  }
+  S.spot.intensity = 2.6; S.spot.position.set(o.g.position.x + cw, o.g.position.y + ch * 0.6, o.g.position.z + 320);
+}
+
+window.Shelf3D = { attach: shelfAttach, detach: shelfDetach, configure: shelfConfigure, open: shelfOpen, close: shelfClose };

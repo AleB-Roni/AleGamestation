@@ -137,6 +137,7 @@
     document.documentElement.dataset.theme = g.theme || 'midnight';
     document.documentElement.classList.toggle('theme-floating', g.layoutTheme === 'floating');
     if (window.Carousel3D) Carousel3D.configure({ style: g.console3d === 'normal' ? 'normal' : 'pixel', size: Number(g.console3dSize) || 1 });
+    if (window.Shelf3D) Shelf3D.configure({ style: g.console3d === 'pixel' || !g.console3d ? 'pixel' : 'normal' });
     document.documentElement.classList.toggle('card-names', g.cardNames !== false);
     Input.configure({ rightClickBack: g.rightClickBack !== false });
     document.documentElement.style.setProperty('--scale', g.uiScale || 1);
@@ -152,6 +153,8 @@
   const THEMES = [{ value: 'standard', label: 'Standard' }, { value: 'floating', label: 'Schwebend (3D-Karussell)' }];
   const STYLES3D = [{ value: 'pixel', label: 'Pixel (Retro)' }, { value: 'normal', label: 'Normal (glatt)' }, { value: 'off', label: 'Aus – Karten statt 3D' }];
   const SIZES3D = [0.7, 0.8, 0.9, 1, 1.1, 1.2, 1.35, 1.5].map((v) => ({ value: v, label: Math.round(v * 100) + ' %' }));
+  const GAMEVIEWS = [{ value: 'shelf', label: 'Regal (3D-Hüllen)' }, { value: 'grid', label: 'Raster (Kacheln)' }];
+  const useShelf = () => App.cfg.general.layoutTheme === 'floating' && (App.cfg.general.gameView || 'shelf') === 'shelf' && !!window.Shelf3D && Carousel3D.supported();
   const use3d = () => App.cfg.general.layoutTheme === 'floating' && App.cfg.general.console3d !== 'off' && !!window.Carousel3D && Carousel3D.supported();
   App.themeSettings = function () {
     const G = () => App.cfg.general;
@@ -161,7 +164,9 @@
       { type: 'select', label: '3D-Konsolen', desc: 'Nur im Theme „Schwebend“: Pixel = Retro-Look wie der Game Boy Advance, Normal = glatt und scharf (braucht mehr Grafikleistung)', options: STYLES3D,
         get: () => G().console3d || 'pixel', set: (v) => { G().console3d = v; } },
       { type: 'select', label: 'Größe der Konsolen', desc: 'Nur im 3D-Karussell', options: SIZES3D,
-        get: () => Number(G().console3dSize) || 1, set: (v) => { G().console3dSize = Number(v); } }
+        get: () => Number(G().console3dSize) || 1, set: (v) => { G().console3dSize = Number(v); } },
+      { type: 'select', label: 'Spiele-Ansicht', desc: 'Nur im Theme „Schwebend“: Regal = Spiele als 3D-Spielehüllen mit ihren Covern auf Regalbrettern', options: GAMEVIEWS,
+        get: () => G().gameView || 'shelf', set: (v) => { G().gameView = v; } }
     ];
   };
   function themeMenu() {
@@ -442,6 +447,7 @@
     $('#empty').classList.toggle('hidden', totalItems > 0 || App.tabs[App.tabIndex].id !== 'home');
     // Fokus begrenzen
     if (App.focus.s >= App.sections.length) App.focus = { s: Math.max(0, App.sections.length - 1), i: 0 };
+    const shelfOn = useShelf();
     App.sections.forEach((sec, si) => {
       const secEl = el('section', 'shelf ' + sec.layout + (sec.cls ? ' ' + sec.cls : ''));
       if (sec.console) secEl.appendChild(consoleBanner(sec.console));
@@ -453,6 +459,7 @@
         const card = el('div', 'card ' + (item.kind === 'system' ? 'system-card' : item.kind === 'action' ? 'action-card' : ''));
         if (item.kind === 'system' && item.system.id === App.moveSystem) card.classList.add('moving');
         card.innerHTML = cardHtml(item, sec.wide);
+        if (shelfOn && !sec.wide && (item.kind === 'game' || item.kind === 'romm')) markBox(card, item);
         // Maus: kleine Knöpfe beim Darüberfahren (Favorit, Details / Konsolen-Menü)
         if (item.kind === 'game' || item.kind === 'system') {
           const acts = el('div', 'card-actions', item.kind === 'game'
@@ -476,11 +483,25 @@
       wrap.appendChild(secEl);
     });
     attachCarousel();
+    document.documentElement.classList.toggle('shelf3d', shelfOn);
+    if (window.Shelf3D) { if (shelfOn && wrap.querySelector('.card.box3d')) Shelf3D.attach($('#gridWrap')); else Shelf3D.detach(); }
     if (sameTab) {
       wrap.scrollTop = keepTop;
       [...wrap.children].forEach((sec, i) => { const r = sec.querySelector('.shelf-items'); if (r && keepLeft[i]) r.scrollLeft = keepLeft[i]; });
     }
     updateFocus(!sameTab);
+  }
+
+  /** Kachel als Platz für eine 3D-Spielehülle im Regal markieren (Cover, Konsole, Farbe, Name) */
+  function markBox(card, item) {
+    const g = item.kind === 'game' ? item.game : item.rom;
+    const sys = systemOf(g.system);
+    card.classList.add('box3d');
+    card.dataset.cover = g.cover || '';
+    card.dataset.key = ConsoleIcons.keyFor(sys.id, sys.name) || '';
+    card.dataset.color = sys.color || '';
+    card.dataset.short = sys.short || '';
+    card.dataset.name = g.name || '';
   }
 
   /** 3D-Konsolen-Karussell (Theme „Schwebend“) in die Bühne der Emulatoren-Übersicht setzen */
@@ -748,17 +769,31 @@
     const el = $('#launchAnim');
     App.launchAnimating = false;
     el.classList.add('out');
-    setTimeout(() => el.classList.add('hidden'), 400);
+    setTimeout(() => { el.classList.add('hidden'); if (window.Shelf3D) Shelf3D.close(); }, 400);
     if (App.pendingRunning) { const st = App.pendingRunning; App.pendingRunning = null; showRunning(st); }
   }
 
   async function launch(game) {
     if (App.running) return App.toast('Es läuft bereits ein Spiel.', 'error');
     if (App.launchAnimating) return;
-    Sounds.play('launch');
-    const anim = playLaunchAnimation(game);
+    // Regal-Ansicht: die Hülle kommt nach vorn und klappt auf, danach die übliche Start-Animation
+    const boxCard = App.cfg.general.launchAnimation !== false && window.Shelf3D && document.querySelector('#grid .card.box3d.selected');
+    let anim;
+    let started;
+    if (boxCard) {
+      Sounds.play('boxOpen');
+      App.launchAnimating = true;
+      started = api.launch(game.id);
+      started.catch(() => {});
+      await Shelf3D.open(boxCard);
+      Sounds.play('launch');
+      anim = playLaunchAnimation(game);
+    } else {
+      Sounds.play('launch');
+      anim = playLaunchAnimation(game);
+    }
     try {
-      const st = await api.launch(game.id);
+      const st = await (started || api.launch(game.id));
       await anim;
       if (st && st.running) App.pendingRunning = st;
       else App.toast(`${game.name} wird geöffnet …`);

@@ -69,6 +69,8 @@ const DEFAULT_CONFIG = {
     console3d: 'pixel',
     // Größe der 3D-Konsolen (0.7 … 1.5)
     console3dSize: 1,
+    // Spiele-Ansicht im Theme „Schwebend“: 'shelf' (3D-Spielehüllen im Regal) oder 'grid' (Kacheln)
+    gameView: 'shelf',
     // Maus: Rechtsklick geht zurück (Seitentasten zurück/vor funktionieren immer)
     rightClickBack: true,
     // Spiele-Raster: Sortierung (name | recent | playtime | system) und Filter (all | favorites | played | unplayed)
